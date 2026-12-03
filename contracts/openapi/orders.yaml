@@ -1,0 +1,106 @@
+openapi: 3.0.3
+info:
+  title: Market — Service Commandes (orders)
+  version: 1.0.0
+  description: |
+    Crée et lit les commandes. Orchestre la Saga : Catalogue (prix) -> Stock (réservation) -> Paiement,
+    puis confirme ou rend le stock. Appels protégés par timeout, retry, circuit breaker et bulkhead.
+    Contrat écrit AVANT le code. Routes versionnées en /v1.
+servers:
+  - url: http://localhost:8004
+paths:
+  /health:
+    get:
+      summary: État du service et de ses dépendances (dont l'état des circuit breakers)
+      responses:
+        "200": { description: OK }
+
+  /v1/orders:
+    post:
+      summary: Créer une commande (déclenche la Saga)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Identifiant unique de la demande. La même clé rejouée renvoie la même commande sans la recréer.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderRequest" }
+      responses:
+        "201":
+          description: |
+            Commande enregistrée. Statut final : PAID (payée), PAYMENT_FAILED (paiement refusé, stock rendu)
+            ou CANCELLED (stock insuffisant).
+          content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } }
+        "200": { description: Commande déjà créée avec cette Idempotency-Key, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "404": { description: Client ou produit introuvable, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: Produit archivé (non commandable), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: Données invalides }
+        "503": { description: Un service nécessaire est indisponible (circuit ouvert ou timeout), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    get:
+      summary: Commandes récentes
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [PENDING, PAID, PREPARING, PAYMENT_FAILED, DELIVERED, CANCELLED] } }
+        - { name: limit,  in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        "200":
+          description: Liste, de la plus récente à la plus ancienne
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/OrderSummary" } } } }
+
+  /v1/orders/{order_id}:
+    get:
+      summary: Détail d'une commande (avec le nom des produits, demandé au Catalogue)
+      parameters:
+        - { name: order_id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: Trouvée, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "404": { description: Introuvable, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+components:
+  schemas:
+    OrderRequest:
+      type: object
+      required: [customer_id, items]
+      properties:
+        customer_id: { type: integer, minimum: 1 }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [product_id, quantity]
+            properties:
+              product_id: { type: integer, minimum: 1 }
+              quantity:   { type: integer, minimum: 1, maximum: 20 }
+    OrderItem:
+      type: object
+      properties:
+        product_id:       { type: integer }
+        product_name:     { type: string, nullable: true, description: "null si le Catalogue est indisponible (dégradation gracieuse)" }
+        quantity:         { type: integer }
+        unit_price_cents: { type: integer }
+    Order:
+      type: object
+      properties:
+        id:            { type: integer }
+        customer_id:   { type: integer }
+        customer_name: { type: string }
+        status:        { type: string }
+        total_cents:   { type: integer }
+        created_at:    { type: string, format: date-time }
+        items:         { type: array, items: { $ref: "#/components/schemas/OrderItem" } }
+    OrderSummary:
+      type: object
+      properties:
+        id:            { type: integer }
+        customer_name: { type: string }
+        status:        { type: string }
+        total_cents:   { type: integer }
+        created_at:    { type: string, format: date-time }
+    Error:
+      type: object
+      properties:
+        detail: { type: string }

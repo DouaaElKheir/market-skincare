@@ -1,0 +1,6 @@
+fastapi==0.165.*
+uvicorn[standard]==0.32.*
+psycopg[binary]==3.*
+httpx>=0.27,<1
+tenacity==9.*
+pybreaker==1.*

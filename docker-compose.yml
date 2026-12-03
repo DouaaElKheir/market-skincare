@@ -102,6 +102,22 @@ services:
       postgres:
         condition: service_healthy
 
+  orders-service:
+    build: ./services/orders
+    container_name: market-orders
+    environment:
+      DATABASE_URL: postgresql://orders_svc:${ORDERS_DB_PASSWORD}@postgres:5432/market
+      CATALOG_URL: http://catalog-service:8000
+      INVENTORY_URL: http://inventory-service:8000
+      PAYMENTS_URL: http://payments-service:8000
+      CB_RESET_TIMEOUT_S: "10"
+    ports:
+      - "8004:8000"
+    depends_on:
+      - catalog-service
+      - inventory-service
+      - payments-service
+
 volumes:
   pgdata:
   pgadmin_data:

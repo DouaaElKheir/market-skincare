@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest
+mongomock
+strawberry-graphql[fastapi]==0.343.*
+pymongo==4.*

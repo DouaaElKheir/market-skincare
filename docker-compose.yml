@@ -3,6 +3,16 @@
 # Les secrets viennent du fichier .env (jamais dans ce fichier).
 # Porte d'entrée unique : http://localhost:8080/api/v1/...
 # =====================================================================
+# Réglages communs aux traitements du lac (volet 2). Le compte administrateur MinIO n'y figure PAS :
+# seul lake-init le reçoit ; les traitements utilisent le compte « pipeline » aux droits limités.
+x-lake-env: &lake-env
+  S3_ENDPOINT: http://minio:9000
+  LAKE_BUCKET: market-lake
+  LAKE_ACCESS_KEY: ${LAKE_ACCESS_KEY}
+  LAKE_SECRET_KEY: ${LAKE_SECRET_KEY}
+  LAKE_READER_KEY: ${LAKE_READER_KEY}
+  LAKE_READER_SECRET: ${LAKE_READER_SECRET}
+
 services:
   # ---------------------------------------------------------- Bases de données
   postgres:
@@ -298,9 +308,73 @@ services:
       postgres:
         condition: service_healthy
 
+  # ---------------------------------------------------------- Volet 2 : Data Lake (MinIO + Delta Lake + Spark)
+  minio:
+    # MinIO ne publie plus d'image Docker officielle depuis octobre 2025 : on utilise la version
+    # reconstruite et maintenue par Chainguard (gratuite, mise à jour, mêmes commandes).
+    image: cgr.dev/chainguard/minio:latest
+    container_name: market-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "9000:9000"       # l'API S3 (utilisée par Spark)
+      - "9001:9001"       # la console web : http://localhost:9001
+    volumes:
+      - miniodata:/data
+
+  lake-init:              # s'exécute une fois : bucket, 5 zones, comptes et droits ; puis s'arrête (Exited 0)
+    build: ./lakehouse
+    image: market-lakehouse
+    container_name: market-lake-init
+    command: ["python", "-m", "lake.init_storage"]
+    environment:
+      <<: *lake-env
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    depends_on:
+      - minio
+
+  lake-stream:            # en continu : tous les événements Kafka -> zone raw du lac
+    build: ./lakehouse
+    image: market-lakehouse
+    container_name: market-lake-stream
+    command: ["python", "-m", "lake.stream_raw"]
+    environment:
+      <<: *lake-env
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      LAKE_STREAM_TRIGGER: "30 seconds"
+      SPARK_DRIVER_MEMORY: 512m         # le flux vers le lac traite peu de données à la fois
+    ports:
+      - "4041:4040"       # interface Spark de ce flux : http://localhost:4041
+    depends_on:
+      lake-init:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+
+  lakehouse:              # traitements à la demande : docker compose run --rm lakehouse python -m lake.<traitement>
+    build: ./lakehouse
+    image: market-lakehouse
+    profiles: ["jobs"]    # ne démarre pas avec « up » : on le lance quand on en a besoin
+    environment:
+      <<: *lake-env
+      LAKE_DATABASE_URL: postgresql://lake_reader:${LAKE_DB_PASSWORD}@postgres:5432/market
+      MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/?authSource=admin
+      MONGO_DB: market
+      KAGGLE_DIR: /data/kaggle
+      SPARK_DRIVER_MEMORY: 1g           # sobre : Docker Desktop n'a souvent que 4 Go pour tous les conteneurs
+    volumes:
+      - ./data/kaggle:/data/kaggle:ro    # les CSV Kaggle (avis clients), en lecture seule
+    depends_on:
+      lake-init:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:
   pgadmin_data:
   mongodata:
   kafkadata:
   checkpoints:
+  miniodata:

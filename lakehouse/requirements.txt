@@ -1,0 +1,5 @@
+pyspark==4.0.1
+delta-spark==4.0.1
+psycopg[binary]==3.*
+pymongo==4.*
+minio==7.2.20

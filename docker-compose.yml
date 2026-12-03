@@ -24,6 +24,30 @@ services:
     depends_on:
       - postgres
 
+  backup:
+    image: postgres:16
+    container_name: market-backup
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      BACKUP_INTERVAL: 60
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        while true; do
+          f=/backups/market_$$(date +%Y%m%d_%H%M%S).dump
+          pg_dump -Fc -f "$$f" && echo "Sauvegarde OK : $$f"
+          ls -1t /backups/*.dump | tail -n +8 | xargs -r rm --
+          sleep $${BACKUP_INTERVAL}
+        done
+
 volumes:
   pgdata:
   pgadmin_data:

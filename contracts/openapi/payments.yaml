@@ -1,0 +1,76 @@
+openapi: 3.0.3
+info:
+  title: Market — Service Paiement (payments)
+  version: 1.0.0
+  description: |
+    Encaisse une commande. Règle de l'exemple Market : tout paiement au-dessus de 200 € (20 000 centimes) est refusé.
+    Idempotent : un seul paiement par commande. Contrat écrit AVANT le code. Routes versionnées en /v1.
+servers:
+  - url: http://localhost:8003
+paths:
+  /health:
+    get:
+      summary: État du service
+      responses:
+        "200": { description: OK }
+
+  /v1/payments:
+    post:
+      summary: Payer une commande
+      description: |
+        Étape 2 de la Saga (appelée par le service Commandes).
+        Renvoie ACCEPTED ou REFUSED. Si la commande a déjà été payée, renvoie le paiement existant (200) sans rien refaire.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentRequest" }
+      responses:
+        "201": { description: Paiement traité, content: { application/json: { schema: { $ref: "#/components/schemas/Payment" } } } }
+        "200": { description: Déjà traité (requête rejouée), content: { application/json: { schema: { $ref: "#/components/schemas/Payment" } } } }
+        "409": { description: "Requête rejouée avec un montant différent", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: Données invalides }
+
+  /v1/payments/summary:
+    get:
+      summary: Chiffres des paiements (pour la Vue d'ensemble)
+      responses:
+        "200": { description: Synthèse, content: { application/json: { schema: { $ref: "#/components/schemas/Summary" } } } }
+
+  /v1/payments/{order_id}:
+    get:
+      summary: Paiement d'une commande
+      parameters:
+        - { name: order_id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: Trouvé, content: { application/json: { schema: { $ref: "#/components/schemas/Payment" } } } }
+        "404": { description: Aucun paiement pour cette commande, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+components:
+  schemas:
+    PaymentRequest:
+      type: object
+      required: [order_id, amount_cents]
+      properties:
+        order_id:     { type: integer, minimum: 1 }
+        amount_cents: { type: integer, minimum: 1 }
+    Payment:
+      type: object
+      properties:
+        id:           { type: integer }
+        order_id:     { type: integer }
+        amount_cents: { type: integer }
+        status:       { type: string, enum: [ACCEPTED, REFUSED] }
+        reason:       { type: string, nullable: true, description: "Motif du refus, ex. AMOUNT_OVER_LIMIT" }
+        created_at:   { type: string, format: date-time }
+    Summary:
+      type: object
+      properties:
+        accepted:         { type: integer }
+        refused:          { type: integer }
+        revenue_cents:    { type: integer, description: "Somme des paiements acceptés" }
+        failure_rate_pct: { type: number,  description: "Part des paiements refusés, en %" }
+    Error:
+      type: object
+      properties:
+        detail: { type: string }

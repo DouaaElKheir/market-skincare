@@ -1,0 +1,89 @@
+"""
+Tests du service Stock sur un VRAI PostgreSQL (schéma + seed chargés).
+Lancer avec DATABASE_URL pointant vers la base de test, ex. :
+  DATABASE_URL=postgresql://inventory_svc:changeme@localhost:5432/market pytest -q
+"""
+import os
+import random
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+@pytest.fixture
+def order_id():
+    return random.randint(10_000_000, 99_999_999)   # numéro de commande unique par test
+
+
+def available(pid):
+    return client.get(f"/v1/inventory/{pid}").json()["available"]
+
+
+def ensure_stock(pid, qty):
+    current = client.get(f"/v1/inventory/{pid}").json()
+    if current["quantity"] < current["reserved"] + qty:
+        client.put(f"/v1/inventory/{pid}", json={"quantity": current["reserved"] + qty})
+
+
+def test_health():
+    assert client.get("/health").json()["status"] == "ok"
+
+
+def test_get_stock_and_404():
+    r = client.get("/v1/inventory/1")
+    assert r.status_code == 200 and r.json()["available"] == r.json()["quantity"] - r.json()["reserved"]
+    assert client.get("/v1/inventory/999999").status_code == 404
+
+
+def test_warehouses_fill_rate():
+    ws = client.get("/v1/warehouses").json()
+    assert len(ws) == 4
+    for w in ws:
+        assert 0 <= w["fill_rate"] and w["status"] in ("normal", "saturation_proche")
+
+
+def test_reserve_confirm(order_id):
+    ensure_stock(10, 5)
+    before = client.get("/v1/inventory/10").json()
+    r = client.post("/v1/reservations", json={"order_id": order_id, "items": [{"product_id": 10, "quantity": 2}]})
+    assert r.status_code == 201 and r.json()["status"] == "RESERVED"
+    assert available(10) == before["available"] - 2
+
+    # Idempotence : la même demande rejouée ne réserve pas une 2e fois
+    again = client.post("/v1/reservations", json={"order_id": order_id, "items": [{"product_id": 10, "quantity": 2}]})
+    assert again.status_code == 200 and available(10) == before["available"] - 2
+
+    c = client.post(f"/v1/reservations/{order_id}/confirm")
+    assert c.json()["status"] == "CONFIRMED"
+    after = client.get("/v1/inventory/10").json()
+    assert after["quantity"] == before["quantity"] - 2 and after["reserved"] == before["reserved"]
+
+
+def test_reserve_release_saga(order_id):
+    ensure_stock(11, 3)
+    before = available(11)
+    client.post("/v1/reservations", json={"order_id": order_id, "items": [{"product_id": 11, "quantity": 3}]})
+    assert available(11) == before - 3
+    r = client.post(f"/v1/reservations/{order_id}/release")       # paiement refusé -> stock rendu
+    assert r.json()["status"] == "RELEASED" and available(11) == before
+    # On ne peut plus confirmer une réservation rendue
+    assert client.post(f"/v1/reservations/{order_id}/confirm").status_code == 409
+
+
+def test_all_or_nothing(order_id):
+    ensure_stock(12, 1)
+    before12 = available(12)
+    too_much = available(13) + 1000
+    r = client.post("/v1/reservations", json={"order_id": order_id, "items": [
+        {"product_id": 12, "quantity": 1}, {"product_id": 13, "quantity": too_much}]})
+    assert r.status_code == 409
+    assert available(12) == before12                               # rien n'a été réservé
+
+
+def test_validation():
+    assert client.post("/v1/reservations", json={"order_id": 1, "items": []}).status_code == 422
+    assert client.put("/v1/inventory/1", json={"quantity": -5}).status_code == 422

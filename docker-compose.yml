@@ -79,6 +79,29 @@ services:
     depends_on:
       - mongo
 
+  inventory-service:
+    build: ./services/inventory
+    container_name: market-inventory
+    environment:
+      DATABASE_URL: postgresql://inventory_svc:${INVENTORY_DB_PASSWORD}@postgres:5432/market
+    ports:
+      - "8002:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  payments-service:
+    build: ./services/payments
+    container_name: market-payments
+    environment:
+      DATABASE_URL: postgresql://payments_svc:${PAYMENTS_DB_PASSWORD}@postgres:5432/market
+      PAYMENT_MAX_AMOUNT_CENTS: "20000"
+    ports:
+      - "8003:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   pgdata:
   pgadmin_data:

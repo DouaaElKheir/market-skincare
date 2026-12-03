@@ -1,0 +1,151 @@
+openapi: 3.0.3
+info:
+  title: Market — Service Stock (inventory)
+  version: 1.0.0
+  description: |
+    Gère les quantités, les entrepôts et les réservations de stock (pattern Saga).
+    Contrat écrit AVANT le code (contract-first). Toutes les routes sont versionnées en /v1.
+servers:
+  - url: http://localhost:8002
+paths:
+  /health:
+    get:
+      summary: État du service
+      responses:
+        "200": { description: OK }
+
+  /v1/inventory/{product_id}:
+    get:
+      summary: Stock d'un produit
+      parameters: [ { $ref: "#/components/parameters/ProductId" } ]
+      responses:
+        "200": { description: Stock trouvé, content: { application/json: { schema: { $ref: "#/components/schemas/Stock" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      summary: Mettre à jour la quantité en stock (rôle logistics / admin)
+      parameters: [ { $ref: "#/components/parameters/ProductId" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StockUpdate" }
+      responses:
+        "200": { description: Stock mis à jour, content: { application/json: { schema: { $ref: "#/components/schemas/Stock" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { description: Données invalides }
+
+  /v1/inventory/low-stock:
+    get:
+      summary: Produits proches de la rupture (disponible <= seuil)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        "200":
+          description: Liste triée du plus critique au moins critique
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Stock" } } } }
+
+  /v1/warehouses:
+    get:
+      summary: Entrepôts et taux de remplissage (alerte au-dessus de 90 %)
+      responses:
+        "200":
+          description: Liste des entrepôts
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Warehouse" } } } }
+
+  /v1/reservations:
+    post:
+      summary: Réserver le stock d'une commande (tout ou rien, idempotent)
+      description: |
+        Étape 1 de la Saga. Toutes les lignes sont réservées dans une seule transaction :
+        si un seul produit manque, rien n'est réservé (409).
+        Renvoyer la même demande (même order_id) ne réserve pas deux fois.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReservationRequest" }
+      responses:
+        "201": { description: Réservé, content: { application/json: { schema: { $ref: "#/components/schemas/Reservation" } } } }
+        "200": { description: Déjà réservé (requête rejouée), content: { application/json: { schema: { $ref: "#/components/schemas/Reservation" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/reservations/{order_id}/confirm:
+    post:
+      summary: Confirmer la réservation après paiement accepté (le stock sort réellement)
+      parameters: [ { $ref: "#/components/parameters/OrderId" } ]
+      responses:
+        "200": { description: Confirmé, content: { application/json: { schema: { $ref: "#/components/schemas/Reservation" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/reservations/{order_id}/release:
+    post:
+      summary: Rendre le stock réservé après paiement refusé (compensation de la Saga)
+      parameters: [ { $ref: "#/components/parameters/OrderId" } ]
+      responses:
+        "200": { description: Stock rendu, content: { application/json: { schema: { $ref: "#/components/schemas/Reservation" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  parameters:
+    ProductId: { name: product_id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    OrderId:   { name: order_id,   in: path, required: true, schema: { type: integer, minimum: 1 } }
+  responses:
+    NotFound: { description: Ressource introuvable, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Conflict: { description: Conflit (stock insuffisant ou incohérent), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  schemas:
+    Stock:
+      type: object
+      properties:
+        product_id:    { type: integer }
+        warehouse_id:  { type: integer }
+        quantity:      { type: integer, description: "Unités physiquement en stock" }
+        reserved:      { type: integer, description: "Unités réservées par des commandes non encore payées" }
+        available:     { type: integer, description: "quantity - reserved : ce qu'on peut encore vendre" }
+        reorder_level: { type: integer }
+        low_stock:     { type: boolean, description: "true si available <= reorder_level" }
+    StockUpdate:
+      type: object
+      required: [quantity]
+      properties:
+        quantity: { type: integer, minimum: 0 }
+    Warehouse:
+      type: object
+      properties:
+        id:              { type: integer }
+        name:            { type: string }
+        capacity_units:  { type: integer }
+        stored_units:    { type: integer }
+        fill_rate:       { type: number, description: "Pourcentage : stored_units / capacity_units * 100" }
+        status:          { type: string, enum: [normal, saturation_proche] }
+    ReservationRequest:
+      type: object
+      required: [order_id, items]
+      properties:
+        order_id: { type: integer, minimum: 1 }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [product_id, quantity]
+            properties:
+              product_id: { type: integer, minimum: 1 }
+              quantity:   { type: integer, minimum: 1 }
+    Reservation:
+      type: object
+      properties:
+        order_id: { type: integer }
+        status:   { type: string, enum: [RESERVED, CONFIRMED, RELEASED] }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              product_id: { type: integer }
+              quantity:   { type: integer }
+    Error:
+      type: object
+      properties:
+        detail: { type: string }

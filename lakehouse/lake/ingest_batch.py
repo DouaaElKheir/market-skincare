@@ -16,9 +16,10 @@ def raw_path_for(table: str) -> str:
     return config.path("raw", "postgres", table.replace(".", "_"))    # orders.orders -> raw/postgres/orders_orders
 
 
-def main(argv=None) -> dict:
+def main(argv=None, spark=None) -> dict:
     argv = argv if argv is not None else sys.argv[1:]
-    spark = get_spark("lake-ingest-batch")
+    own_spark = spark is None                       # appelé seul : on crée Spark ; appelé par le pipeline : on réutilise le sien
+    spark = spark or get_spark("lake-ingest-batch")
     batch_id, now = str(uuid.uuid4()), datetime.now(timezone.utc)
     report = {}
     print(f"Lot {batch_id} — {now:%Y-%m-%d %H:%M:%S} UTC")
@@ -49,7 +50,8 @@ def main(argv=None) -> dict:
     print(f"\n{'Source':32} {'Lignes':>9} {'Durée':>8}")
     for name, (rows, secs) in report.items():
         print(f"{name:32} {rows:>9} {secs:>7.1f}s")
-    spark.stop()
+    if own_spark:
+        spark.stop()
     return report
 
 

@@ -354,6 +354,37 @@ services:
       kafka-init:
         condition: service_completed_successfully
 
+  pushgateway:            # boîte aux lettres pour Prometheus : le pipeline du lac y dépose ses chiffres à chaque passage
+    image: prom/pushgateway:v1.11.1
+    container_name: market-pushgateway
+    ports:
+      - "9091:9091"
+
+  lake-pipeline:          # le pipeline complet du lac toutes les 10 min : raw -> staging -> curated -> consumption -> catalogue
+    build: ./lakehouse
+    image: market-lakehouse
+    container_name: market-lake-pipeline
+    command: ["python", "-m", "lake.pipeline", "--loop"]
+    environment:
+      <<: *lake-env
+      LAKE_DATABASE_URL: postgresql://lake_reader:${LAKE_DB_PASSWORD}@postgres:5432/market
+      MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/?authSource=admin
+      MONGO_DB: market
+      KAGGLE_DIR: /data/kaggle
+      LAKE_PSEUDO_KEY: ${LAKE_PSEUDO_KEY}
+      PUSHGATEWAY_URL: pushgateway:9091
+      LAKE_PIPELINE_INTERVAL: "600"
+      SPARK_DRIVER_MEMORY: 1g
+    volumes:
+      - ./data/kaggle:/data/kaggle:ro
+    depends_on:
+      lake-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      pushgateway:
+        condition: service_started
+
   lakehouse:              # traitements à la demande : docker compose run --rm lakehouse python -m lake.<traitement>
     build: ./lakehouse
     image: market-lakehouse
@@ -364,6 +395,8 @@ services:
       MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/?authSource=admin
       MONGO_DB: market
       KAGGLE_DIR: /data/kaggle
+      LAKE_PSEUDO_KEY: ${LAKE_PSEUDO_KEY}
+      PUSHGATEWAY_URL: pushgateway:9091
       SPARK_DRIVER_MEMORY: 1g           # sobre : Docker Desktop n'a souvent que 4 Go pour tous les conteneurs
     volumes:
       - ./data/kaggle:/data/kaggle:ro    # les CSV Kaggle (avis clients), en lecture seule

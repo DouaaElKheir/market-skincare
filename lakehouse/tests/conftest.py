@@ -6,6 +6,7 @@ import pytest
 
 # Tests : un dossier local au lieu de MinIO, Parquet au lieu de Delta (pas besoin de télécharger les jars)
 os.environ.setdefault("LAKE_FORMAT", "parquet")
+os.environ.setdefault("LAKE_PSEUDO_KEY", "cle-de-test")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 

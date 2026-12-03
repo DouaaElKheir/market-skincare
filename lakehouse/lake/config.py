@@ -52,3 +52,10 @@ DELTA_PACKAGE = "io.delta:delta-spark_2.13:4.0.1"            # Delta Lake 4.0.x 
 HADOOP_AWS_PACKAGE = "org.apache.hadoop:hadoop-aws:3.4.1"   # connecteur S3 (s3a://) ; Spark 4.0.1 embarque Hadoop 3.4.1
 KAFKA_PACKAGE = "org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.1"
 IVY_DIR = os.getenv("IVY_DIR", "/opt/ivy")
+
+# --- Partie B : qualité, pseudonymisation, supervision
+# Clé secrète de pseudonymisation (dans .env). Sans elle, impossible de retrouver un email à partir de son code.
+LAKE_PSEUDO_KEY = os.getenv("LAKE_PSEUDO_KEY", "")
+PUSHGATEWAY_URL = os.getenv("PUSHGATEWAY_URL", "")            # ex. pushgateway:9091 ; vide = pas de métriques
+FILL_ALERT_THRESHOLD = float(os.getenv("FILL_ALERT_THRESHOLD", "0.9"))   # alerte entrepôt plein au-dessus de 90 %
+PIPELINE_INTERVAL = int(os.getenv("LAKE_PIPELINE_INTERVAL", "600"))      # le pipeline tourne toutes les 10 min

@@ -62,3 +62,24 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Les chiffres de la Vue d'ensemble ont plus de 60 s de retard"
+
+      - alert: LacPipelineEnRetard
+        expr: time() - lake_last_success_timestamp_seconds > 1800
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Le pipeline du Data Lake n'a pas réussi depuis plus de 30 min : les indicateurs du lac vieillissent"
+
+      - alert: QualiteDegradee
+        expr: lake_quality_valid_ratio < 0.95
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.table }} : plus de 5 % des lignes rejetées par les contrôles qualité (voir la quarantaine)"
+
+      - alert: EntrepotPresquePlein
+        expr: lake_warehouse_fill_ratio > 0.9
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.warehouse }} : rempli à plus de 90 % ({{ $value | humanizePercentage }})"

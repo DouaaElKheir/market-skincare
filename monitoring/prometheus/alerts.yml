@@ -41,3 +41,24 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.service }} : temps de réponse p95 au-dessus de 500 ms"
+
+      - alert: StreamingArrete
+        expr: up{job="streaming"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "Le job Spark Streaming ne répond plus : les chiffres temps réel ne sont plus mis à jour"
+
+      - alert: LagKafkaEleve
+        expr: max by (query) (spark_stream_kafka_lag_messages) > 1000
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.query }} : plus de 1 000 messages en attente dans Kafka (cible du sujet)"
+
+      - alert: DonneesTempsReelPerimees
+        expr: dashboard_data_freshness_seconds > 60
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Les chiffres de la Vue d'ensemble ont plus de 60 s de retard"

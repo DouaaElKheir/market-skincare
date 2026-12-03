@@ -42,6 +42,12 @@ http:
       middlewares: [rate-limit, jwt-check, strip-api]
       service: orders
 
+    analytics:
+      rule: "PathPrefix(`/api/v1/dashboard`) || PathPrefix(`/api/v1/alerts`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt-check, strip-api]
+      service: analytics
+
   middlewares:
     # 1. Limite d'appels : 20 requêtes/seconde en moyenne par adresse IP, pics jusqu'à 40. Au-delà : 429.
     rate-limit:
@@ -78,3 +84,6 @@ http:
     orders:
       loadBalancer:
         servers: [ { url: "http://orders-service:8000" } ]
+    analytics:
+      loadBalancer:
+        servers: [ { url: "http://analytics-service:8000" } ]

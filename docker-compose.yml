@@ -265,8 +265,42 @@ services:
       kafka-init:
         condition: service_completed_successfully
 
+  streaming:
+    build: ./streaming
+    container_name: market-streaming
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      DATABASE_URL: postgresql://analytics_svc:${ANALYTICS_DB_PASSWORD}@postgres:5432/market
+      CHECKPOINT_DIR: /checkpoints
+      WINDOW: "30 seconds"
+      SESSION_GAP: "2 minutes"          # 30 minutes en production ; 2 minutes pour la démo
+      PEAK_ORDERS_PER_WINDOW: "20"
+    ports:
+      - "4040:4040"       # interface de Spark : http://localhost:4040 (onglet Structured Streaming)
+    volumes:
+      - checkpoints:/checkpoints        # le checkpoint survit à l'arrêt du conteneur -> reprise sans perte
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+
+  analytics-service:
+    build: ./services/analytics
+    container_name: market-analytics
+    environment:
+      DATABASE_URL: postgresql://analytics_svc:${ANALYTICS_DB_PASSWORD}@postgres:5432/market
+      JWT_SECRET: ${JWT_SECRET}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    ports:
+      - "8006:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   pgdata:
   pgadmin_data:
   mongodata:
   kafkadata:
+  checkpoints:

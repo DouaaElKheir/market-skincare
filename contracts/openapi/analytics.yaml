@@ -1,0 +1,71 @@
+openapi: 3.0.3
+info:
+  title: Market — Service Analytics (Vue d'ensemble)
+  version: 1.0.0
+  description: |
+    Donne à l'écran « Vue d'ensemble » les chiffres calculés en temps réel par Spark Streaming
+    (schéma analytics). Lecture seule. Contrat écrit AVANT le code. Routes versionnées en /v1.
+servers:
+  - url: http://localhost:8006
+security:
+  - bearerAuth: []
+paths:
+  /v1/dashboard/summary:
+    get:
+      summary: Chiffres du jour (commandes, chiffre d'affaires, panier moyen) et fraîcheur des données
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Summary" } } } }
+        "401": { description: Non identifié }
+        "403": { description: Rôle insuffisant }
+  /v1/dashboard/orders-per-hour:
+    get:
+      summary: Commandes heure par heure aujourd'hui (graphique)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/HourCount" } } } } }
+  /v1/dashboard/funnel:
+    get:
+      summary: Parcours des visiteurs sur les 15 dernières minutes (vues -> panier -> paiement)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Funnel" } } } }
+  /v1/alerts:
+    get:
+      summary: Dernières alertes temps réel
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: type,  in: query, schema: { type: string, enum: [STOCK_LOW, ORDER_PEAK, PAYMENT_FAILURE_SPIKE, ABANDONED_CART] } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Alert" } } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Summary:
+      type: object
+      properties:
+        orders_total:       { type: integer }
+        orders_paid:        { type: integer }
+        orders_failed:      { type: integer }
+        orders_cancelled:   { type: integer }
+        revenue_cents:      { type: integer }
+        avg_basket_cents:   { type: integer, description: "chiffre d'affaires ÷ commandes payées" }
+        freshness_seconds:  { type: number, nullable: true, description: "âge de la dernière mise à jour par Spark (cible < 60 s)" }
+    HourCount:
+      type: object
+      properties: { hour: { type: string, example: "14h" }, orders: { type: integer } }
+    Funnel:
+      type: object
+      properties:
+        views: { type: integer }
+        add_to_cart: { type: integer }
+        checkouts: { type: integer }
+        abandoned_carts: { type: integer }
+    Alert:
+      type: object
+      properties:
+        id: { type: integer }
+        type: { type: string }
+        severity: { type: string, enum: [critical, warning, info] }
+        message: { type: string }
+        event_time: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        detection_delay_seconds: { type: number, description: "created_at - event_time : temps de détection" }

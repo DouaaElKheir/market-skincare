@@ -17,6 +17,11 @@ scrape_configs:
       - { targets: ["inventory-service:8000"], labels: { service: inventory } }
       - { targets: ["payments-service:8000"],  labels: { service: payments } }
       - { targets: ["orders-service:8000"],    labels: { service: orders } }
+      - { targets: ["analytics-service:8000"], labels: { service: analytics } }
+
+  - job_name: streaming        # le job Spark : messages/s, retard (lag), durée des micro-lots
+    static_configs:
+      - targets: ["streaming:9108"]
 
   - job_name: gateway          # métriques de Traefik (requêtes par code : 200, 401, 403, 429...)
     static_configs:

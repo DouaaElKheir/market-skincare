@@ -11,7 +11,23 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
-client = TestClient(app)
+import time as _time
+
+import jwt as _jwt
+
+from app.security import JWT_SECRET
+
+
+def token(*roles, sub="test"):
+    now = int(_time.time())
+    return _jwt.encode({"sub": sub, "roles": list(roles), "type": "access", "iat": now, "exp": now + 600},
+                       JWT_SECRET, algorithm="HS256")
+
+
+def auth(*roles):
+    return {"Authorization": f"Bearer {token(*roles)}"}
+
+client = TestClient(app, headers=auth("admin"))
 
 
 @pytest.fixture
@@ -87,3 +103,13 @@ def test_all_or_nothing(order_id):
 def test_validation():
     assert client.post("/v1/reservations", json={"order_id": 1, "items": []}).status_code == 422
     assert client.put("/v1/inventory/1", json={"quantity": -5}).status_code == 422
+
+
+def test_security_401_403():
+    anon = TestClient(app)
+    assert anon.get("/v1/warehouses").status_code == 401                                   # pas de jeton
+    assert anon.get("/v1/warehouses", headers={"Authorization": "Bearer faux"}).status_code == 401
+    assert anon.get("/v1/warehouses", headers=auth("logistics")).status_code == 200
+    assert anon.get("/v1/warehouses", headers=auth("catalog_manager")).status_code == 403   # rôle non autorisé
+    body = {"order_id": 1, "items": [{"product_id": 1, "quantity": 1}]}
+    assert anon.post("/v1/reservations", json=body, headers=auth("analyst")).status_code == 403

@@ -1,0 +1,5 @@
+fastapi==0.165.*
+uvicorn[standard]==0.32.*
+psycopg[binary]==3.*
+pyjwt==2.*
+bcrypt>=4,<6

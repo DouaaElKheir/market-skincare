@@ -1,0 +1,80 @@
+# =====================================================================
+# Traefik — configuration DYNAMIQUE : routes, middlewares, services
+# Tout passe par une seule adresse : http://localhost:8080/api/v1/...
+# =====================================================================
+http:
+  routers:
+    # Connexion : PUBLIQUE (pas de jeton exigé), mais limitée en débit (contre les attaques par force brute)
+    auth-public:
+      rule: "PathPrefix(`/api/v1/auth/login`) || PathPrefix(`/api/v1/auth/refresh`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, strip-api]
+      service: auth
+
+    # Tout le reste exige un jeton valide, vérifié par le service Auth (ForwardAuth)
+    auth-protected:
+      rule: "PathPrefix(`/api/v1/auth`) || PathPrefix(`/api/v1/admin`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt-check, strip-api]
+      service: auth
+
+    catalog:
+      rule: "PathPrefix(`/api/v1/graphql`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt-check, strip-api]
+      service: catalog
+
+    inventory:
+      rule: "PathPrefix(`/api/v1/inventory`) || PathPrefix(`/api/v1/warehouses`) || PathPrefix(`/api/v1/reservations`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt-check, strip-api]
+      service: inventory
+
+    payments:
+      rule: "PathPrefix(`/api/v1/payments`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt-check, strip-api]
+      service: payments
+
+    orders:
+      rule: "PathPrefix(`/api/v1/orders`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt-check, strip-api]
+      service: orders
+
+  middlewares:
+    # 1. Limite d'appels : 20 requêtes/seconde en moyenne par adresse IP, pics jusqu'à 40. Au-delà : 429.
+    rate-limit:
+      rateLimit:
+        average: 20
+        period: 1s
+        burst: 40
+
+    # 2. Vérification du jeton : Traefik envoie l'en-tête Authorization au service Auth (/v1/auth/verify).
+    #    200 -> la requête continue ; 401 -> elle est bloquée ici et n'atteint jamais le service.
+    jwt-check:
+      forwardAuth:
+        address: "http://auth-service:8000/v1/auth/verify"
+        authResponseHeaders: [X-User-Id, X-User-Roles]
+
+    # 3. /api/v1/orders -> /v1/orders : les services ne connaissent pas le préfixe /api
+    strip-api:
+      stripPrefix:
+        prefixes: ["/api"]
+
+  services:
+    auth:
+      loadBalancer:
+        servers: [ { url: "http://auth-service:8000" } ]
+    catalog:
+      loadBalancer:
+        servers: [ { url: "http://catalog-service:8000" } ]
+    inventory:
+      loadBalancer:
+        servers: [ { url: "http://inventory-service:8000" } ]
+    payments:
+      loadBalancer:
+        servers: [ { url: "http://payments-service:8000" } ]
+    orders:
+      loadBalancer:
+        servers: [ { url: "http://orders-service:8000" } ]

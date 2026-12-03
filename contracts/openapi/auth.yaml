@@ -1,0 +1,108 @@
+openapi: 3.0.3
+info:
+  title: Market — Service Auth (authentification et rôles)
+  version: 1.0.0
+  description: |
+    Connexion par email + mot de passe -> jeton JWT (15 min) + jeton de renouvellement (7 jours).
+    Le JWT contient sub (identifiant), roles et exp. Il ne contient AUCUNE donnée sensible.
+    Rôles : admin, catalog_manager, analyst, logistics, service_account.
+servers:
+  - url: http://localhost:8005
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      summary: État du service
+      responses: { "200": { description: OK } }
+
+  /v1/auth/login:
+    post:
+      security: []
+      summary: Se connecter
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/LoginRequest" } } }
+      responses:
+        "200": { description: Connecté, content: { application/json: { schema: { $ref: "#/components/schemas/Tokens" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/auth/refresh:
+    post:
+      security: []
+      summary: Obtenir un nouveau jeton d'accès avec le jeton de renouvellement
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [refresh_token], properties: { refresh_token: { type: string } } } } }
+      responses:
+        "200": { description: Nouveau jeton, content: { application/json: { schema: { $ref: "#/components/schemas/Tokens" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/auth/me:
+    get:
+      summary: Qui suis-je ? (contenu du jeton)
+      responses:
+        "200": { description: Identité, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/auth/verify:
+    get:
+      summary: Vérification utilisée par l'API gateway (ForwardAuth)
+      description: 200 si le jeton est valide et non expiré (avec les en-têtes X-User-Id et X-User-Roles), 401 sinon.
+      responses:
+        "200": { description: Jeton valide }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/admin/users:
+    get:
+      summary: Lister les utilisateurs (admin)
+      responses:
+        "200": { description: Liste, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/User" } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: Créer un utilisateur et lui attribuer des rôles (admin)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UserCreate" } } }
+      responses:
+        "201": { description: Créé, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: Email déjà utilisé }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    Unauthorized: { description: "401 : non identifié (jeton absent, invalide ou expiré)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Forbidden:    { description: "403 : identifié mais rôle insuffisant",                  content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties: { email: { type: string, format: email }, password: { type: string } }
+    Tokens:
+      type: object
+      properties:
+        access_token:  { type: string }
+        refresh_token: { type: string }
+        token_type:    { type: string, example: bearer }
+        expires_in:    { type: integer, description: "Durée de validité en secondes (900 = 15 min)" }
+    Me:
+      type: object
+      properties: { sub: { type: string }, roles: { type: array, items: { type: string } }, exp: { type: integer } }
+    User:
+      type: object
+      properties: { id: { type: integer }, email: { type: string }, is_active: { type: boolean }, roles: { type: array, items: { type: string } } }
+    UserCreate:
+      type: object
+      required: [email, password, roles]
+      properties:
+        email:    { type: string, format: email }
+        password: { type: string, minLength: 8 }
+        roles:    { type: array, minItems: 1, items: { type: string, enum: [admin, catalog_manager, analyst, logistics, service_account] } }
+    Error:
+      type: object
+      properties: { detail: { type: string } }

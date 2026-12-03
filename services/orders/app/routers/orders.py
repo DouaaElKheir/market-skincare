@@ -9,7 +9,11 @@ from app.clients import services
 from app.clients.resilience import ServiceUnavailable
 from app.repositories import orders_repository as repo
 from app.schemas import Order, OrderRequest, OrderSummary
+from app.security import require_role
 from app.services import saga
+
+READ_ORDERS = require_role("admin", "analyst", "logistics", "service_account")
+CREATE_ORDER = require_role("admin", "service_account")
 
 router = APIRouter(prefix="/v1")
 
@@ -31,7 +35,7 @@ def _load(order_id, with_names=True):
     return order
 
 
-@router.post("/orders", response_model=Order, status_code=201)
+@router.post("/orders", response_model=Order, status_code=201, dependencies=[Depends(CREATE_ORDER)])
 def create_order(body: OrderRequest, response: Response,
                  idempotency_key: Optional[UUID] = Header(None, alias="Idempotency-Key")):
     try:
@@ -49,12 +53,12 @@ def create_order(body: OrderRequest, response: Response,
     return _load(order_id, with_names=False)
 
 
-@router.get("/orders", response_model=List[OrderSummary])
+@router.get("/orders", response_model=List[OrderSummary], dependencies=[Depends(READ_ORDERS)])
 def list_orders(status: Optional[Status] = None, limit: int = Query(20, ge=1, le=100), conn=Depends(db.get_conn)):
     return repo.recent(conn, status, limit)
 
 
-@router.get("/orders/{order_id}", response_model=Order)
+@router.get("/orders/{order_id}", response_model=Order, dependencies=[Depends(READ_ORDERS)])
 def get_order(order_id: int):
     order = _load(order_id)
     if order is None:

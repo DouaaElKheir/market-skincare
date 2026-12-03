@@ -1,4 +1,10 @@
+# =====================================================================
+# Market Skincare — toute la plateforme démarre avec : docker compose up -d --build
+# Les secrets viennent du fichier .env (jamais dans ce fichier).
+# Porte d'entrée unique : http://localhost:8080/api/v1/...
+# =====================================================================
 services:
+  # ---------------------------------------------------------- Bases de données
   postgres:
     image: postgres:16
     container_name: market-postgres
@@ -13,6 +19,16 @@ services:
       interval: 5s
       retries: 10
 
+  mongo:
+    image: mongo:7
+    container_name: market-mongo
+    env_file: .env
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodata:/data/db
+
+  # ---------------------------------------------------------- Outils d'administration
   pgadmin:
     image: dpage/pgadmin4
     container_name: market-pgadmin
@@ -24,6 +40,17 @@ services:
     depends_on:
       - postgres
 
+  mongo-express:
+    image: mongo-express
+    container_name: market-mongo-express
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/?authSource=admin
+      ME_CONFIG_BASICAUTH: "false"
+    ports:
+      - "8081:8081"
+    depends_on:
+      - mongo
+
   backup:
     image: postgres:16
     container_name: market-backup
@@ -32,7 +59,7 @@ services:
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB}
-      BACKUP_INTERVAL: 60
+      BACKUP_INTERVAL: 86400        # une sauvegarde par jour (mettre 60 pour la démo)
     volumes:
       - ./backups:/backups
     depends_on:
@@ -48,25 +75,19 @@ services:
           sleep $${BACKUP_INTERVAL}
         done
 
-  mongo:
-    image: mongo:7
-    container_name: market-mongo
-    env_file: .env
-    ports:
-      - "27017:27017"
-    volumes:
-      - mongodata:/data/db
-
-  mongo-express:
-    image: mongo-express
-    container_name: market-mongo-express
+  # ---------------------------------------------------------- Microservices
+  auth-service:
+    build: ./services/auth
+    container_name: market-auth
     environment:
-      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/?authSource=admin
-      ME_CONFIG_BASICAUTH: "false"
+      DATABASE_URL: postgresql://auth_svc:${AUTH_DB_PASSWORD}@postgres:5432/market
+      JWT_SECRET: ${JWT_SECRET}
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
     ports:
-      - "8081:8081"
+      - "8005:8000"
     depends_on:
-      - mongo
+      postgres:
+        condition: service_healthy
 
   catalog-service:
     build: ./services/catalog
@@ -74,6 +95,7 @@ services:
     environment:
       MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/?authSource=admin
       MONGO_DB: market
+      JWT_SECRET: ${JWT_SECRET}
     ports:
       - "8001:8000"
     depends_on:
@@ -84,6 +106,7 @@ services:
     container_name: market-inventory
     environment:
       DATABASE_URL: postgresql://inventory_svc:${INVENTORY_DB_PASSWORD}@postgres:5432/market
+      JWT_SECRET: ${JWT_SECRET}
     ports:
       - "8002:8000"
     depends_on:
@@ -96,6 +119,7 @@ services:
     environment:
       DATABASE_URL: postgresql://payments_svc:${PAYMENTS_DB_PASSWORD}@postgres:5432/market
       PAYMENT_MAX_AMOUNT_CENTS: "20000"
+      JWT_SECRET: ${JWT_SECRET}
     ports:
       - "8003:8000"
     depends_on:
@@ -111,12 +135,31 @@ services:
       INVENTORY_URL: http://inventory-service:8000
       PAYMENTS_URL: http://payments-service:8000
       CB_RESET_TIMEOUT_S: "10"
+      JWT_SECRET: ${JWT_SECRET}
     ports:
       - "8004:8000"
     depends_on:
       - catalog-service
       - inventory-service
       - payments-service
+
+  # ---------------------------------------------------------- Porte d'entrée unique
+  gateway:
+    image: traefik:v3.3
+    container_name: market-gateway
+    command: ["--configFile=/etc/traefik/traefik.yml"]
+    ports:
+      - "8080:80"       # l'API : http://localhost:8080/api/v1/...
+      - "8090:8080"     # le tableau de bord Traefik : http://localhost:8090/dashboard/
+    volumes:
+      - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
+    depends_on:
+      - auth-service
+      - catalog-service
+      - inventory-service
+      - payments-service
+      - orders-service
 
 volumes:
   pgdata:

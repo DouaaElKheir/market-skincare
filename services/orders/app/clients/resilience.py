@@ -12,6 +12,7 @@ import pybreaker
 from tenacity import Retrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from app import config
+from app.security import service_token
 
 log = logging.getLogger("orders.resilience")
 
@@ -55,7 +56,10 @@ class ResilientClient:
         return self.breaker.current_state          # "closed" (normal), "open" (coupé), "half-open" (test)
 
     def _send_once(self, method, path, json):
-        r = httpx.request(method, self.base_url + path, json=json, timeout=config.HTTP_TIMEOUT_S)
+        # Chaque appel porte un jeton court (60 s) du rôle service_account : les autres services
+        # vérifient ce jeton comme n'importe quel autre ; Commandes n'a que les droits nécessaires.
+        headers = {"Authorization": f"Bearer {service_token('orders')}"}
+        r = httpx.request(method, self.base_url + path, json=json, headers=headers, timeout=config.HTTP_TIMEOUT_S)
         if r.status_code >= 500:
             raise ServerError(f"{self.name} a répondu {r.status_code}")
         return r                                     # 2xx et 4xx : réponses normales, pas des pannes

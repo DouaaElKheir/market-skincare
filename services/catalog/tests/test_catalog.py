@@ -4,6 +4,22 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 
+import time as _time
+
+import jwt as _jwt
+
+from app.security import JWT_SECRET
+
+
+def token(*roles, sub="test"):
+    now = int(_time.time())
+    return _jwt.encode({"sub": sub, "roles": list(roles), "type": "access", "iat": now, "exp": now + 600},
+                       JWT_SECRET, algorithm="HS256")
+
+
+def auth(*roles):
+    return {"Authorization": f"Bearer {token(*roles)}"}
+
 
 def make_client():
     db = mongomock.MongoClient()["market"]
@@ -17,8 +33,9 @@ def make_client():
     return TestClient(create_app(db))
 
 
-def gql(client, query, variables=None):
-    r = client.post("/v1/graphql", json={"query": query, "variables": variables or {}})
+def gql(client, query, variables=None, headers=None):
+    headers = auth("admin") if headers is None else headers
+    r = client.post("/v1/graphql", json={"query": query, "variables": variables or {}}, headers=headers)
     assert r.status_code == 200
     return r.json()
 
@@ -60,3 +77,16 @@ def test_validation_errors():
     assert bad["errors"][0]["extensions"]["code"] == "BAD_USER_INPUT"
     missing = gql(c, "mutation { archiveProduct(productId: 999) { status } }")
     assert missing["errors"][0]["extensions"]["code"] == "NOT_FOUND"
+
+
+def test_security():
+    c = make_client()
+    no_token = gql(c, "{ categories }", headers={})
+    assert no_token["errors"][0]["extensions"]["code"] == "UNAUTHENTICATED"
+    # un analyste peut lire...
+    assert gql(c, "{ categories }", headers=auth("analyst"))["data"]["categories"]
+    # ... mais pas modifier (contrôle dans chaque mutation)
+    denied = gql(c, "mutation { archiveProduct(productId: 1) { status } }", headers=auth("analyst"))
+    assert denied["errors"][0]["extensions"]["code"] == "FORBIDDEN"
+    ok = gql(c, "mutation { archiveProduct(productId: 1) { status } }", headers=auth("catalog_manager"))
+    assert ok["data"]["archiveProduct"]["status"] == "INACTIVE"

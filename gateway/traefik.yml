@@ -1,0 +1,20 @@
+# =====================================================================
+# Traefik — configuration STATIQUE (lue une fois au démarrage)
+# =====================================================================
+entryPoints:
+  web:
+    address: ":80"          # la porte d'entrée unique (exposée sur localhost:8080)
+
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yml   # les routes et middlewares sont dans ce fichier
+    watch: true                          # rechargé automatiquement s'il est modifié
+
+api:
+  dashboard: true            # tableau de bord Traefik : http://localhost:8090/dashboard/
+  insecure: true             # acceptable en local uniquement (pas en production)
+
+accessLog: {}                # une ligne de log par requête : qui, quoi, code de réponse, durée
+
+log:
+  level: INFO

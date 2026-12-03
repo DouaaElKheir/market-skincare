@@ -9,7 +9,23 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
-client = TestClient(app)
+import time as _time
+
+import jwt as _jwt
+
+from app.security import JWT_SECRET
+
+
+def token(*roles, sub="test"):
+    now = int(_time.time())
+    return _jwt.encode({"sub": sub, "roles": list(roles), "type": "access", "iat": now, "exp": now + 600},
+                       JWT_SECRET, algorithm="HS256")
+
+
+def auth(*roles):
+    return {"Authorization": f"Bearer {token(*roles)}"}
+
+client = TestClient(app, headers=auth("service_account"))
 
 
 @pytest.fixture
@@ -53,10 +69,18 @@ def test_get_and_404(order_id):
 
 
 def test_summary():
-    s = client.get("/v1/payments/summary").json()
+    s = client.get("/v1/payments/summary", headers=auth("analyst")).json()
     assert s["accepted"] > 0 and s["refused"] > 0 and 0 <= s["failure_rate_pct"] <= 100
 
 
 def test_validation():
     assert client.post("/v1/payments", json={"order_id": 1, "amount_cents": 0}).status_code == 422
     assert client.post("/v1/payments", json={"amount_cents": 100}).status_code == 422
+
+
+def test_security_401_403():
+    anon = TestClient(app)
+    body = {"order_id": 123, "amount_cents": 100}
+    assert anon.post("/v1/payments", json=body).status_code == 401
+    assert anon.post("/v1/payments", json=body, headers=auth("analyst")).status_code == 403   # un analyste n'encaisse pas
+    assert anon.get("/v1/payments/summary", headers=auth("service_account")).status_code == 403

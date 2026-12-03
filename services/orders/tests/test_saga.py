@@ -12,17 +12,34 @@ from fastapi.testclient import TestClient
 from app import config
 from app.main import app
 
-client = TestClient(app)
+import time as _time
+
+import jwt as _jwt
+
+from app.security import JWT_SECRET
+
+
+def token(*roles, sub="test"):
+    now = int(_time.time())
+    return _jwt.encode({"sub": sub, "roles": list(roles), "type": "access", "iat": now, "exp": now + 600},
+                       JWT_SECRET, algorithm="HS256")
+
+
+def auth(*roles):
+    return {"Authorization": f"Bearer {token(*roles)}"}
+
+client = TestClient(app, headers=auth("admin"))
+ADMIN = auth("admin")
 
 
 def stock(pid):
-    return httpx.get(f"{config.INVENTORY_URL}/v1/inventory/{pid}").json()
+    return httpx.get(f"{config.INVENTORY_URL}/v1/inventory/{pid}", headers=ADMIN).json()
 
 
 def cheap_product():
     """Un produit actif, à moins de 50 €, avec du stock disponible."""
     q = '{ products(limit: 100) { productId priceCents } }'
-    for p in httpx.post(f"{config.CATALOG_URL}/v1/graphql", json={"query": q}).json()["data"]["products"]:
+    for p in httpx.post(f"{config.CATALOG_URL}/v1/graphql", json={"query": q}, headers=ADMIN).json()["data"]["products"]:
         if p["priceCents"] < 5000 and stock(p["productId"])["available"] >= 2:
             return p
     pytest.skip("aucun produit bon marché en stock")
@@ -43,7 +60,7 @@ def test_refused_payment_gives_stock_back():
     p = cheap_product()
     qty = 20000 // p["priceCents"] + 1                       # dépasse 200 € -> paiement refusé
     httpx.put(f"{config.INVENTORY_URL}/v1/inventory/{p['productId']}",
-              json={"quantity": stock(p["productId"])["reserved"] + qty + 5})
+              json={"quantity": stock(p["productId"])["reserved"] + qty + 5}, headers=ADMIN)
     before = stock(p["productId"])
     r = client.post("/v1/orders", json={"customer_id": 2, "items": [{"product_id": p["productId"], "quantity": qty}]})
     assert r.status_code == 201 and r.json()["status"] == "PAYMENT_FAILED"
@@ -53,10 +70,10 @@ def test_refused_payment_gives_stock_back():
 
 def test_out_of_stock_cancels():
     p = cheap_product()
-    httpx.put(f"{config.INVENTORY_URL}/v1/inventory/{p['productId']}", json={"quantity": stock(p["productId"])["reserved"]})
+    httpx.put(f"{config.INVENTORY_URL}/v1/inventory/{p['productId']}", json={"quantity": stock(p["productId"])["reserved"]}, headers=ADMIN)
     r = client.post("/v1/orders", json={"customer_id": 3, "items": [{"product_id": p["productId"], "quantity": 1}]})
     assert r.status_code == 201 and r.json()["status"] == "CANCELLED"
-    httpx.put(f"{config.INVENTORY_URL}/v1/inventory/{p['productId']}", json={"quantity": stock(p["productId"])["reserved"] + 20})
+    httpx.put(f"{config.INVENTORY_URL}/v1/inventory/{p['productId']}", json={"quantity": stock(p["productId"])["reserved"] + 20}, headers=ADMIN)
 
 
 def test_idempotency_key():
@@ -86,3 +103,15 @@ def test_read_endpoints():
 def test_health_shows_breakers():
     h = client.get("/health").json()
     assert set(h["circuit_breakers"]) == {"catalog", "inventory", "payments"}
+
+
+def test_security_matrix():
+    """Ce que le jury veut voir : sans jeton 401, mauvais rôle 403, bon rôle 201."""
+    anon = TestClient(app)
+    p = cheap_product()
+    body = {"customer_id": 1, "items": [{"product_id": p["productId"], "quantity": 1}]}
+    assert anon.post("/v1/orders", json=body).status_code == 401
+    assert anon.post("/v1/orders", json=body, headers=auth("analyst")).status_code == 403
+    assert anon.post("/v1/orders", json=body, headers=auth("admin")).status_code == 201
+    assert anon.get("/v1/orders?limit=1", headers=auth("analyst")).status_code == 200      # l'analyste lit
+    assert anon.get("/v1/orders?limit=1", headers=auth("catalog_manager")).status_code == 403

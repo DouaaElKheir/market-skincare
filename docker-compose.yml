@@ -68,6 +68,17 @@ services:
     depends_on:
       - mongo
 
+  catalog-service:
+    build: ./services/catalog
+    container_name: market-catalog
+    environment:
+      MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/?authSource=admin
+      MONGO_DB: market
+    ports:
+      - "8001:8000"
+    depends_on:
+      - mongo
+
 volumes:
   pgdata:
   pgadmin_data:

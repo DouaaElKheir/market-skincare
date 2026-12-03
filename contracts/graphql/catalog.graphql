@@ -1,0 +1,74 @@
+# =====================================================================
+# Contrat GraphQL — Service Catalogue (v1)
+# Écrit AVANT le code (contract-first). Endpoint : POST /v1/graphql
+# Prix en centimes. product_id = entier unique attribué par l'application.
+# =====================================================================
+
+scalar JSON
+
+enum ProductStatus {
+  ACTIVE     # visible et commandable
+  INACTIVE   # archivé : reste dans les anciennes commandes, n'est plus proposé
+}
+
+type Product {
+  productId: Int!
+  sephoraId: String
+  name: String!
+  brand: String
+  category: String!
+  priceCents: Int!
+  status: ProductStatus!
+  tags: [String!]!
+  description: String
+  attributes: JSON        # champs variables selon le produit (size, ingredients, rating...)
+}
+
+type Query {
+  "Un produit par son identifiant (null s'il n'existe pas)"
+  product(productId: Int!): Product
+
+  "Liste filtrée : par catégorie, par mots-clés (index texte), par statut"
+  products(category: String, search: String, status: ProductStatus = ACTIVE,
+           limit: Int = 20, offset: Int = 0): [Product!]!
+
+  "Liste des catégories existantes"
+  categories: [String!]!
+}
+
+input ProductInput {
+  name: String!
+  brand: String
+  category: String!
+  priceCents: Int!        # doit être > 0
+  tags: [String!]
+  description: String
+  attributes: JSON
+}
+
+input ProductUpdate {      # tous les champs sont optionnels : on ne modifie que ce qui est envoyé
+  name: String
+  brand: String
+  category: String
+  priceCents: Int
+  tags: [String!]
+  description: String
+  attributes: JSON
+}
+
+type Mutation {
+  "Crée un produit ; le productId est attribué automatiquement (collection counters)"
+  createProduct(input: ProductInput!): Product!
+
+  "Modifie un produit existant"
+  updateProduct(productId: Int!, input: ProductUpdate!): Product!
+
+  "Archive un produit (status = INACTIVE) : à utiliser si le produit a déjà été commandé"
+  archiveProduct(productId: Int!): Product!
+
+  "Réactive un produit archivé"
+  reactivateProduct(productId: Int!): Product!
+
+  "Supprime définitivement un produit (refusé s'il est déjà archivé suite à des commandes)"
+  deleteProduct(productId: Int!): Boolean!
+}

@@ -1,0 +1,4 @@
+fastapi==0.165.*
+uvicorn[standard]==0.32.*
+strawberry-graphql[fastapi]==0.343.*
+pymongo==4.*

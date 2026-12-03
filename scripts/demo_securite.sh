@@ -24,6 +24,6 @@ echo "3) analyst crée une commande                    -> $(code -X POST "$GW/or
 echo "4) analyst LIT les commandes                    -> $(code "$GW/orders?limit=3" -H "Authorization: Bearer $ANALYST")   (attendu : 200)"
 echo "5) admin crée la même commande                  -> $(code -X POST "$GW/orders" -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' -d "$BODY")   (attendu : 201)"
 
-echo "6) Limite d'appels : 80 requêtes très rapides..."
-for i in $(seq 1 80); do code "$GW/orders?limit=1" -H "Authorization: Bearer $ADMIN"; echo; done | sort | uniq -c
+echo "6) Limite d'appels : 200 requêtes envoyées EN PARALLÈLE (50 à la fois)..."
+seq 1 200 | xargs -P 50 -I{} curl -s -o /dev/null -w "%{http_code}\n" "$GW/orders?limit=1" -H "Authorization: Bearer $ADMIN" | sort | uniq -c
 echo "   (attendu : une partie en 200, le reste en 429 = Too Many Requests)"

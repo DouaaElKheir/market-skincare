@@ -115,3 +115,25 @@ def test_security_matrix():
     assert anon.post("/v1/orders", json=body, headers=auth("admin")).status_code == 201
     assert anon.get("/v1/orders?limit=1", headers=auth("analyst")).status_code == 200      # l'analyste lit
     assert anon.get("/v1/orders?limit=1", headers=auth("catalog_manager")).status_code == 403
+
+
+def test_order_event_published():
+    """La fin de la Saga publie un événement order_completed dans le topic orders."""
+    import json
+    from app.services import saga
+
+    class Fake:
+        sent = []
+        def produce(self, topic, key, value, on_delivery): self.sent.append((topic, key, json.loads(value)))
+        def poll(self, t): return 0
+
+    saga.events.producer = Fake()
+    try:
+        p = cheap_product()
+        o = client.post("/v1/orders", json={"customer_id": 5, "items": [{"product_id": p["productId"], "quantity": 1}]}).json()
+    finally:
+        sent, saga.events.producer = saga.events.producer.sent, None
+    topic, key, ev = sent[-1]
+    assert topic == "orders" and key == "5"
+    assert ev["event_type"] == "order_completed" and ev["order_id"] == o["id"] and ev["status"] == o["status"]
+    assert ev["total_cents"] == o["total_cents"] and ev["items"][0]["product_id"] == p["productId"]

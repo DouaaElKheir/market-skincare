@@ -1,0 +1,2 @@
+confluent-kafka==2.*
+prometheus-client==0.*

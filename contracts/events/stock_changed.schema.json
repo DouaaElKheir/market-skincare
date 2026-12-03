@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "stock_changed",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "type": "string"
+    },
+    "event_time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "change": {
+      "type": "string",
+      "enum": [
+        "RESERVED",
+        "CONFIRMED",
+        "RELEASED",
+        "ADJUSTED"
+      ]
+    },
+    "order_id": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "product_id": {
+      "type": "integer"
+    },
+    "warehouse_id": {
+      "type": "integer"
+    },
+    "quantity": {
+      "type": "integer"
+    },
+    "reserved": {
+      "type": "integer"
+    },
+    "available": {
+      "type": "integer"
+    },
+    "reorder_level": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "event_time",
+    "source",
+    "version",
+    "change",
+    "product_id",
+    "warehouse_id",
+    "quantity",
+    "reserved",
+    "available",
+    "reorder_level"
+  ],
+  "examples": [
+    {
+      "event_id": "a91b…",
+      "event_type": "stock_changed",
+      "event_time": "2026-12-03T14:10:09.280Z",
+      "source": "inventory",
+      "version": 1,
+      "change": "CONFIRMED",
+      "order_id": 5025,
+      "product_id": 7,
+      "warehouse_id": 4,
+      "quantity": 64,
+      "reserved": 0,
+      "available": 64,
+      "reorder_level": 10
+    }
+  ]
+}

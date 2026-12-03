@@ -113,3 +113,32 @@ def test_security_401_403():
     assert anon.get("/v1/warehouses", headers=auth("catalog_manager")).status_code == 403   # rôle non autorisé
     body = {"order_id": 1, "items": [{"product_id": 1, "quantity": 1}]}
     assert anon.post("/v1/reservations", json=body, headers=auth("analyst")).status_code == 403
+
+
+class _FakeProducer:
+    def __init__(self):
+        self.sent = []
+
+    def produce(self, topic, key, value, on_delivery):
+        import json
+        self.sent.append((topic, key, json.loads(value)))
+
+    def poll(self, timeout):
+        return 0
+
+
+def test_stock_events_published(order_id):
+    """Chaque mouvement de stock publie un événement stock_changed (topic stock, clé = entrepôt)."""
+    from app.routers import inventory as routes
+    fake = _FakeProducer()
+    routes.events.producer = fake
+    try:
+        ensure_stock(20, 2)
+        client.post("/v1/reservations", json={"order_id": order_id, "items": [{"product_id": 20, "quantity": 1}]})
+        client.post(f"/v1/reservations/{order_id}/release")
+    finally:
+        routes.events.producer = None
+    changes = [e["change"] for t, k, e in fake.sent if t == "stock"]
+    assert "RESERVED" in changes and "RELEASED" in changes
+    key, resa = [(k, e) for t, k, e in fake.sent if e["change"] == "RESERVED"][0]
+    assert resa["product_id"] == 20 and resa["order_id"] == order_id and key == str(resa["warehouse_id"])

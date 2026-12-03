@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "order_completed",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "type": "string"
+    },
+    "event_time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "order_id": {
+      "type": "integer"
+    },
+    "customer_id": {
+      "type": "integer"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "PAID",
+        "PAYMENT_FAILED",
+        "CANCELLED"
+      ]
+    },
+    "total_cents": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "product_id": {
+            "type": "integer"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "unit_price_cents": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "event_time",
+    "source",
+    "version",
+    "order_id",
+    "customer_id",
+    "status",
+    "total_cents",
+    "items"
+  ],
+  "examples": [
+    {
+      "event_id": "6f1c…",
+      "event_type": "order_completed",
+      "event_time": "2026-12-03T14:10:09.300Z",
+      "source": "orders",
+      "version": 1,
+      "order_id": 5025,
+      "customer_id": 1,
+      "status": "PAID",
+      "total_cents": 9858,
+      "items": [
+        {
+          "product_id": 7,
+          "quantity": 1,
+          "unit_price_cents": 9858
+        }
+      ]
+    }
+  ]
+}

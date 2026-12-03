@@ -17,12 +17,15 @@ from prometheus_client import Counter
 from app import db
 from app.clients import services
 from app.clients.resilience import ServiceUnavailable
+from app.events import EventPublisher
 from app.repositories import orders_repository as repo
 
 log = logging.getLogger("orders.saga")
 
 # Métrique métier : nombre de commandes terminées par statut final (PAID, PAYMENT_FAILED, CANCELLED)
 ORDERS = Counter("orders_total", "Commandes traitées par statut final", ["status"])
+
+events = EventPublisher("orders")
 
 
 class NotFoundError(Exception):
@@ -55,11 +58,11 @@ def _release_quietly(order_id):
         log.error("impossible de rendre le stock de la commande %s : à régulariser", order_id)
 
 
-def _compensate(order_id, error):
+def _compensate(order_id, error, finish):
     """Compensation après une panne : on rend le stock seulement si la réservation a pu être faite."""
     if error.maybe_sent:
         _release_quietly(order_id)
-    _set_status(order_id, "CANCELLED")
+    finish("CANCELLED")
 
 
 def create_order(customer_id, items, idempotency_key=None):
@@ -106,14 +109,21 @@ def create_order(customer_id, items, idempotency_key=None):
     total = sum(l["quantity"] * l["unit_price_cents"] for l in lines)
     log.info("commande %s créée (PENDING, %s centimes)", order_id, total)
 
+    def finish(status):
+        """Statut final en base + événement « order_completed » dans Kafka (topic orders, clé = client)."""
+        _set_status(order_id, status)
+        events.publish("orders", key=customer_id, event_type="order_completed", payload={
+            "order_id": order_id, "customer_id": customer_id, "status": status,
+            "total_cents": total, "items": lines})
+
     # 4. Réserver le stock
     try:
         r = services.reserve(order_id, [{"product_id": l["product_id"], "quantity": l["quantity"]} for l in lines])
     except ServiceUnavailable as e:
-        _compensate(order_id, e)
+        _compensate(order_id, e, finish)
         raise UnavailableError(str(e), order_id)
     if r.status_code in (404, 409):                 # produit absent du stock ou quantité insuffisante
-        _set_status(order_id, "CANCELLED")
+        finish("CANCELLED")
         return order_id, False
 
     # 5. Payer
@@ -121,7 +131,7 @@ def create_order(customer_id, items, idempotency_key=None):
         p = services.pay(order_id, total)
     except ServiceUnavailable as e:
         _release_quietly(order_id)                  # compensation : le stock, lui, a bien été réservé
-        _set_status(order_id, "CANCELLED")
+        finish("CANCELLED")
         raise UnavailableError(str(e), order_id)
 
     # 6. Fin de la Saga
@@ -130,8 +140,8 @@ def create_order(customer_id, items, idempotency_key=None):
             services.confirm(order_id)              # le stock sort réellement
         except ServiceUnavailable:
             log.error("paiement accepté mais confirmation du stock impossible pour %s : à régulariser", order_id)
-        _set_status(order_id, "PAID")
+        finish("PAID")
     else:
         _release_quietly(order_id)                  # compensation : paiement refusé -> stock rendu
-        _set_status(order_id, "PAYMENT_FAILED")
+        finish("PAYMENT_FAILED")
     return order_id, False

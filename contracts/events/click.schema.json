@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "click",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "type": "string"
+    },
+    "event_time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "customer_id": {
+      "type": "integer"
+    },
+    "product_id": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "view",
+        "add_to_cart",
+        "checkout"
+      ]
+    },
+    "cart_value_cents": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "event_time",
+    "source",
+    "version",
+    "session_id",
+    "customer_id",
+    "action"
+  ],
+  "examples": [
+    {
+      "event_id": "c02d…",
+      "event_type": "click",
+      "event_time": "2026-12-03T14:10:05.000Z",
+      "source": "simulator",
+      "version": 1,
+      "session_id": "s-8f2a",
+      "customer_id": 42,
+      "product_id": 118,
+      "action": "add_to_cart",
+      "cart_value_cents": 4590
+    }
+  ]
+}

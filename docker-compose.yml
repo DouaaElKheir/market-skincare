@@ -48,6 +48,27 @@ services:
           sleep $${BACKUP_INTERVAL}
         done
 
+  mongo:
+    image: mongo:7
+    container_name: market-mongo
+    env_file: .env
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodata:/data/db
+
+  mongo-express:
+    image: mongo-express
+    container_name: market-mongo-express
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/?authSource=admin
+      ME_CONFIG_BASICAUTH: "false"
+    ports:
+      - "8081:8081"
+    depends_on:
+      - mongo
+
 volumes:
   pgdata:
   pgadmin_data:
+  mongodata:

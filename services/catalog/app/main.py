@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from pymongo import MongoClient
 from strawberry.fastapi import GraphQLRouter
 
-from app import config
+from app import config, observability
 from app.graphql.schema import schema
 from app.repositories.catalog_repository import CatalogRepository
 from app.security import decode_token
@@ -45,6 +45,7 @@ def create_app(db=None) -> FastAPI:
         except Exception:
             return {"status": "degraded", "service": "catalog"}
 
+    observability.setup(app, "catalog", health_check=health)
     return app
 
 

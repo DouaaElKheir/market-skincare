@@ -1,0 +1,43 @@
+# =====================================================================
+# Règles d'alerte : « une alerte se déclenche quand un service devient dégradé » (sujet)
+# Visibles sur http://localhost:9090/alerts et dans le tableau Grafana
+# =====================================================================
+groups:
+  - name: market
+    rules:
+      - alert: ServiceInjoignable
+        expr: up{job="services"} == 0
+        for: 15s
+        labels: { severity: critical }
+        annotations:
+          summary: "Le service {{ $labels.service }} ne répond plus"
+
+      - alert: ServiceDegrade
+        expr: service_healthy == 0
+        for: 15s
+        labels: { severity: warning }
+        annotations:
+          summary: "Le service {{ $labels.service }} est dégradé (base ou dépendance en panne)"
+
+      - alert: CircuitOuvert
+        expr: circuit_breaker_state == 2
+        labels: { severity: warning }
+        annotations:
+          summary: "Circuit ouvert vers {{ $labels.target }} : le service Commandes ne l'appelle plus"
+
+      - alert: TauxErreurEleve
+        expr: |
+          100 * sum by (service) (rate(http_requests_total{status=~"5.."}[1m]))
+              / sum by (service) (rate(http_requests_total[1m])) > 1
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} : plus de 1 % d'erreurs serveur"
+
+      - alert: LatenceElevee
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(http_request_duration_seconds_bucket[1m]))) > 0.5
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} : temps de réponse p95 au-dessus de 500 ms"

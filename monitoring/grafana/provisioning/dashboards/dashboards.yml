@@ -1,0 +1,8 @@
+# Les tableaux de bord du dossier /var/lib/grafana/dashboards sont chargés automatiquement
+apiVersion: 1
+providers:
+  - name: market
+    folder: Market
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

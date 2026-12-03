@@ -82,6 +82,7 @@ services:
     environment:
       DATABASE_URL: postgresql://auth_svc:${AUTH_DB_PASSWORD}@postgres:5432/market
       JWT_SECRET: ${JWT_SECRET}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
       DEMO_PASSWORD: ${DEMO_PASSWORD}
     ports:
       - "8005:8000"
@@ -96,6 +97,7 @@ services:
       MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/?authSource=admin
       MONGO_DB: market
       JWT_SECRET: ${JWT_SECRET}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     ports:
       - "8001:8000"
     depends_on:
@@ -107,6 +109,7 @@ services:
     environment:
       DATABASE_URL: postgresql://inventory_svc:${INVENTORY_DB_PASSWORD}@postgres:5432/market
       JWT_SECRET: ${JWT_SECRET}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     ports:
       - "8002:8000"
     depends_on:
@@ -120,6 +123,7 @@ services:
       DATABASE_URL: postgresql://payments_svc:${PAYMENTS_DB_PASSWORD}@postgres:5432/market
       PAYMENT_MAX_AMOUNT_CENTS: "20000"
       JWT_SECRET: ${JWT_SECRET}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     ports:
       - "8003:8000"
     depends_on:
@@ -136,6 +140,7 @@ services:
       PAYMENTS_URL: http://payments-service:8000
       CB_RESET_TIMEOUT_S: "10"
       JWT_SECRET: ${JWT_SECRET}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     ports:
       - "8004:8000"
     depends_on:
@@ -160,6 +165,39 @@ services:
       - inventory-service
       - payments-service
       - orders-service
+
+  # ---------------------------------------------------------- Observabilité
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: market-prometheus
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    ports:
+      - "9090:9090"       # http://localhost:9090  (onglet Alerts : les alertes)
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: market-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+    ports:
+      - "3000:3000"       # http://localhost:3000  (tableau « Market — Observabilité plateforme »)
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: market-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"     # http://localhost:16686  (les traces)
 
 volumes:
   pgdata:

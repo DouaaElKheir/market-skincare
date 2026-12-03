@@ -1,0 +1,23 @@
+# =====================================================================
+# Prometheus : va lire /metrics de chaque service toutes les 5 secondes
+# =====================================================================
+global:
+  scrape_interval: 5s          # fréquence de collecte (le sujet suggère 5 s pour l'exploitation)
+  evaluation_interval: 5s      # fréquence d'évaluation des règles d'alerte
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: services
+    honor_labels: true         # garder le label « service » écrit par nos services
+    static_configs:
+      - { targets: ["auth-service:8000"],      labels: { service: auth } }
+      - { targets: ["catalog-service:8000"],   labels: { service: catalog } }
+      - { targets: ["inventory-service:8000"], labels: { service: inventory } }
+      - { targets: ["payments-service:8000"],  labels: { service: payments } }
+      - { targets: ["orders-service:8000"],    labels: { service: orders } }
+
+  - job_name: gateway          # métriques de Traefik (requêtes par code : 200, 401, 403, 429...)
+    static_configs:
+      - targets: ["gateway:8080"]

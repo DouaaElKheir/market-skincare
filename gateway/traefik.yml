@@ -16,5 +16,17 @@ api:
 
 accessLog: {}                # une ligne de log par requête : qui, quoi, code de réponse, durée
 
+metrics:
+  prometheus:                # expose /metrics (sur le port 8080 interne) pour Prometheus
+    addEntryPointsLabels: true
+    addRoutersLabels: true
+    addServicesLabels: true
+
+tracing:                     # chaque requête démarre une trace, poursuivie par les services
+  serviceName: gateway
+  otlp:
+    http:
+      endpoint: http://jaeger:4318/v1/traces
+
 log:
   level: INFO

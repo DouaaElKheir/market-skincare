@@ -6,11 +6,10 @@ import psycopg
 from fastapi import FastAPI
 from psycopg.rows import dict_row
 
-from app import config
+from app import config, observability
 from app.repositories import users_repository as repo
 from app.routers.auth import router
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
 log = logging.getLogger("auth")
 
 def create_demo_users():
@@ -46,3 +45,6 @@ def health():
         return {"status": "ok", "service": "auth"}
     except Exception:
         return {"status": "degraded", "service": "auth"}
+
+
+observability.setup(app, "auth", health_check=health)

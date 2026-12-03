@@ -3,3 +3,8 @@ uvicorn[standard]==0.32.*
 psycopg[binary]==3.*
 pyjwt==2.*
 bcrypt>=4,<6
+prometheus-client==0.*
+opentelemetry-sdk==1.45.3
+opentelemetry-exporter-otlp-proto-http==1.45.3
+opentelemetry-instrumentation-fastapi==0.66b3
+opentelemetry-instrumentation-httpx==0.66b3

@@ -12,12 +12,17 @@ Aucune transaction n'est gardée ouverte pendant un appel réseau.
 import logging
 import uuid
 
+from prometheus_client import Counter
+
 from app import db
 from app.clients import services
 from app.clients.resilience import ServiceUnavailable
 from app.repositories import orders_repository as repo
 
 log = logging.getLogger("orders.saga")
+
+# Métrique métier : nombre de commandes terminées par statut final (PAID, PAYMENT_FAILED, CANCELLED)
+ORDERS = Counter("orders_total", "Commandes traitées par statut final", ["status"])
 
 
 class NotFoundError(Exception):
@@ -37,6 +42,7 @@ class UnavailableError(Exception):
 def _set_status(order_id, status):
     with db.connect() as conn:
         repo.set_status(conn, order_id, status)
+    ORDERS.labels(status).inc()
     log.info("commande %s -> %s", order_id, status)
 
 

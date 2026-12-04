@@ -308,6 +308,18 @@ services:
       postgres:
         condition: service_healthy
 
+  catalog-init:           # importe le catalogue Kaggle (data/kaggle/product_info.csv) dans MongoDB, puis s'arrête
+    build: ./db/mongo
+    container_name: market-catalog-init
+    environment:
+      MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/?authSource=admin
+    volumes:
+      - ./data/kaggle:/data/kaggle:ro
+    # Import idempotent (upsert) : relancer ne crée pas de doublon. Fichier absent : message clair, sans bloquer le reste.
+    command: ["sh", "-c", "if [ -f /data/kaggle/product_info.csv ]; then python import_catalog.py /data/kaggle/product_info.csv; else echo 'data/kaggle/product_info.csv absent : catalogue non importé (voir README)'; fi"]
+    depends_on:
+      - mongo
+
   # ---------------------------------------------------------- Volet 2 : Data Lake (MinIO + Delta Lake + Spark)
   minio:
     # MinIO ne publie plus d'image Docker officielle depuis octobre 2025 : on utilise la version

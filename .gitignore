@@ -7,3 +7,5 @@ __pycache__/
 .DS_Store
 backups/
 data/
+# exception : le petit échantillon d'avis utilisé par les tests du lac (CI)
+!lakehouse/tests/reviews_sample.csv

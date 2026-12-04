@@ -5,7 +5,7 @@
 INSERT INTO inventory.warehouses (name, capacity_units) VALUES
   ('Entrepôt Paris Nord', 60000),
   ('Entrepôt Lyon Sud',   50000),
-  ('Entrepôt Lille',      40000),
+  ('Entrepôt Lille',      25000),
   ('Entrepôt Marseille',  45000);
 
 -- Stock : 1 ligne par produit, réparti sur les 4 entrepôts

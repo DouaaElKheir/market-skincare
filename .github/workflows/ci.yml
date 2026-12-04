@@ -28,7 +28,7 @@ jobs:
     name: Vérifications (secrets, docker compose)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - name: Aucun fichier .env dans le dépôt
         run: |
@@ -59,8 +59,8 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U market_admin" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip }
       - name: Créer la base de test avec nos scripts SQL
         run: bash scripts/ci_init_db.sh
@@ -73,19 +73,19 @@ jobs:
         working-directory: services/${{ matrix.service }}
         env:
           DATABASE_URL: postgresql://${{ matrix.service }}_svc:changeme@localhost:5432/market
-        run: pytest -q
+        run: python -m pytest -q   # « python -m » : le dossier courant (app/) est importable
 
   # ------------------------------------------------------------------ 3. le simulateur d'événements
   simulateur:
     name: Tests simulateur
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip }
       - run: pip install -r simulator/requirements.txt pytest
       - working-directory: simulator
-        run: pytest -q
+        run: python -m pytest -q   # « python -m » : le dossier courant (app/) est importable
 
   # ------------------------------------------------------------------ 4. Spark : temps réel et Data Lake
   spark:
@@ -106,10 +106,10 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U market_admin" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4    # Spark a besoin de Java
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5    # Spark a besoin de Java
         with: { distribution: temurin, java-version: "17" }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip }
       - name: Créer la base de test avec nos scripts SQL
         run: bash scripts/ci_init_db.sh
@@ -120,4 +120,4 @@ jobs:
         env:
           DATABASE_URL: postgresql://analytics_svc:changeme@localhost:5432/market   # streaming : écrit dans analytics
           LAKE_TEST_DB: postgresql://lake_reader:changeme@localhost:5432/market     # lakehouse : lit en lecture seule
-        run: pytest -q
+        run: python -m pytest -q   # « python -m » : le dossier courant (app/) est importable

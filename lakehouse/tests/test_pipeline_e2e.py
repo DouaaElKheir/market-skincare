@@ -15,8 +15,15 @@ SAMPLE = Path(__file__).parent / "reviews_sample.csv"
 needs_db = pytest.mark.skipif("LAKE_TEST_DB" not in os.environ, reason="base PostgreSQL de test requise")
 
 
+def used_product() -> int:
+    """Un produit présent dans des lignes de commande (les données du seed sont tirées au hasard)."""
+    import psycopg
+    with psycopg.connect(os.environ["LAKE_TEST_DB"]) as conn:
+        return conn.execute("SELECT product_id FROM orders.order_items ORDER BY product_id LIMIT 1").fetchone()[0]
+
+
 def fake_catalog(n=2420, missing=(2420,)):
-    """Le catalogue (comme MongoDB) ; le produit 2420 est absent pour tester le contrôle de cohérence."""
+    """Le catalogue (comme MongoDB) ; un produit vendu est retiré pour tester le contrôle de cohérence."""
     sephora_ids = sorted({r["product_id"] for r in csv.DictReader(open(SAMPLE, encoding="utf-8"))})
     docs = []
     for i in range(1, n + 1):
@@ -36,13 +43,14 @@ def test_pipeline_complet(spark, lake, tmp_path, monkeypatch):
     shutil.copy(SAMPLE, kaggle / "reviews_1250-end.csv")
     monkeypatch.setattr(config, "KAGGLE_DIR", str(kaggle))
     monkeypatch.setattr(config, "DATABASE_URL", os.environ["LAKE_TEST_DB"])
-    monkeypatch.setattr(ingest_batch, "fetch_mongo", lambda *a: fake_catalog())
+    missing = used_product()
+    monkeypatch.setattr(ingest_batch, "fetch_mongo", lambda *a: fake_catalog(missing=(missing,)))
     monkeypatch.setattr(spark, "stop", lambda: None)
 
-    # Un événement Kafka récent : le produit 1 arrive dans l'entrepôt 1 avec 30 000 unités (après la photo de la base)
+    # Un événement Kafka récent : le produit 1 arrive dans l'entrepôt 1 avec 100 000 unités (après la photo de la base)
     later = datetime.now(timezone.utc) + timedelta(minutes=1)
     ev = json.dumps({"event_id": "e-1", "event_type": "stock_changed", "event_time": later.isoformat(), "source": "inventory",
-                     "version": 1, "change": "restock", "product_id": 1, "warehouse_id": 1, "quantity": 30000, "reserved": 0})
+                     "version": 1, "change": "restock", "product_id": 1, "warehouse_id": 1, "quantity": 100000, "reserved": 0})
     src = spark.createDataFrame([("stock", "1", ev, 0, 1, later)],
                                 "topic string, key string, value string, partition int, offset long, timestamp timestamp") \
                .withColumn("key", F.col("key").cast("binary")).withColumn("value", F.col("value").cast("binary"))
@@ -60,18 +68,18 @@ def test_pipeline_complet(spark, lake, tmp_path, monkeypatch):
     assert q["fact_order_lines"]["by_rule"] == {"produit_connu_du_catalogue": q["fact_order_lines"]["rejected"]}
     assert q["fact_order_lines"]["rejected"] >= 1
     fact = storage.read(spark, config.path("curated", "fact_order_lines"))
-    assert fact.filter("product_id = 2420").count() == 0
+    assert fact.filter(f"product_id = {missing}").count() == 0
     assert {"customer_key", "email", "name"}.isdisjoint(fact.columns)
     # dim_customer : pseudonymisé
     cust = storage.read(spark, config.path("curated", "dim_customer"))
     assert "email" not in cust.columns and cust.select("customer_key").distinct().count() == 500
     # stock : l'événement Kafka plus récent que la photo l'emporte
     s1 = storage.read(spark, config.path("curated", "stock_current")).filter("product_id = 1").first()
-    assert (s1.quantity, s1.source) == (30000, "evenement_kafka")
-    # consumption : remplissage et alerte au-dessus de 90 % (Lille est à ~95 % dans le seed)
-    fill = {w["warehouse"]: w for w in m["fill"]}
-    assert fill["Entrepôt Lille"]["is_alert"] and fill["Entrepôt Lille"]["fill_rate"] > 0.9
-    assert not fill["Entrepôt Lyon Sud"]["is_alert"]
+    assert (s1.quantity, s1.source) == (100000, "evenement_kafka")
+    # consumption : remplissage et alerte au-dessus de 90 % (l'entrepôt 1 déborde à cause de l'événement)
+    fill = {w["warehouse_id"]: w for w in m["fill"]}
+    assert fill[1]["is_alert"] and fill[1]["fill_rate"] > 0.9
+    assert all(w["is_alert"] == (w["fill_rate"] > 0.9) for w in m["fill"])
     # chiffre d'affaires du lac = celui de la base pour les commandes payées (aux lignes en quarantaine près)
     total_lake = storage.read(spark, config.path("consumption", "sales_by_day_category")).agg(F.sum("revenue_cents")).first()[0]
     assert total_lake == fact.filter("is_paid").agg(F.sum("line_total_cents")).first()[0]

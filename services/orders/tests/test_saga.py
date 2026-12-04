@@ -28,6 +28,18 @@ def token(*roles, sub="test"):
 def auth(*roles):
     return {"Authorization": f"Bearer {token(*roles)}"}
 
+def _up(url: str) -> bool:
+    try:
+        return httpx.get(f"{url}/health", timeout=1).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+# Tests d'intégration : ignorés (et non échoués) si les autres services ne tournent pas, par ex. dans le CI.
+pytestmark = pytest.mark.skipif(
+    not all(_up(u) for u in (config.CATALOG_URL, config.INVENTORY_URL, config.PAYMENTS_URL)),
+    reason="services Catalogue/Stock/Paiement non démarrés : lancer docker compose up")
+
 client = TestClient(app, headers=auth("admin"))
 ADMIN = auth("admin")
 

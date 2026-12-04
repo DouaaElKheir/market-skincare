@@ -1,0 +1,123 @@
+# =====================================================================
+# Pipeline CI : à chaque push et à chaque pull request, GitHub lance tous les tests du projet.
+# Coche verte ✅ = tout passe ; croix rouge ❌ = quelque chose est cassé (on voit quoi dans l'onglet Actions).
+# =====================================================================
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:            # bouton « Run workflow » pour le lancer à la main
+
+concurrency:                    # un nouveau push annule le CI encore en cours sur la même branche
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PGHOST: localhost
+  PGUSER: market_admin
+  PGPASSWORD: ci-admin-password  # base jetable du CI : aucun vrai secret
+  PGDATABASE: market
+  JWT_SECRET: ci-jwt-secret
+  DEMO_PASSWORD: ci-demo-password
+
+jobs:
+  # ------------------------------------------------------------------ 1. contrôles rapides
+  verifications:
+    name: Vérifications (secrets, docker compose)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Aucun fichier .env dans le dépôt
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$'; then echo "::error::Un fichier .env est versionné !"; exit 1; fi
+      - name: Recherche de secrets dans tout l'historique (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: docker-compose.yml valide (avec les valeurs de .env.example)
+        run: cp .env.example .env && docker compose config --quiet
+
+  # ------------------------------------------------------------------ 2. les microservices (vraie base PostgreSQL)
+  services:
+    name: Tests ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false          # si un service échoue, on voit quand même le résultat des autres
+      matrix:
+        service: [catalog, inventory, payments, orders, auth, analytics]
+    services:
+      postgres:                 # une base PostgreSQL 16 neuve pour ce job
+        image: postgres:16
+        env:
+          POSTGRES_USER: market_admin
+          POSTGRES_PASSWORD: ci-admin-password
+          POSTGRES_DB: market
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U market_admin" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip }
+      - name: Créer la base de test avec nos scripts SQL
+        run: bash scripts/ci_init_db.sh
+      - name: Installer les dépendances
+        working-directory: services/${{ matrix.service }}
+        run: |
+          if [ -f requirements-dev.txt ]; then pip install -r requirements-dev.txt
+          else pip install -r requirements.txt pytest httpx; fi
+      - name: Lancer les tests
+        working-directory: services/${{ matrix.service }}
+        env:
+          DATABASE_URL: postgresql://${{ matrix.service }}_svc:changeme@localhost:5432/market
+        run: pytest -q
+
+  # ------------------------------------------------------------------ 3. le simulateur d'événements
+  simulateur:
+    name: Tests simulateur
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip }
+      - run: pip install -r simulator/requirements.txt pytest
+      - working-directory: simulator
+        run: pytest -q
+
+  # ------------------------------------------------------------------ 4. Spark : temps réel et Data Lake
+  spark:
+    name: Tests Spark ${{ matrix.projet }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        projet: [streaming, lakehouse]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: market_admin
+          POSTGRES_PASSWORD: ci-admin-password
+          POSTGRES_DB: market
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U market_admin" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4    # Spark a besoin de Java
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip }
+      - name: Créer la base de test avec nos scripts SQL
+        run: bash scripts/ci_init_db.sh
+      - name: Installer les dépendances
+        run: pip install -r ${{ matrix.projet }}/requirements.txt pytest mongomock
+      - name: Lancer les tests (Spark en local, sans MinIO ni Kafka)
+        working-directory: ${{ matrix.projet }}
+        env:
+          DATABASE_URL: postgresql://analytics_svc:changeme@localhost:5432/market   # streaming : écrit dans analytics
+          LAKE_TEST_DB: postgresql://lake_reader:changeme@localhost:5432/market     # lakehouse : lit en lecture seule
+        run: pytest -q

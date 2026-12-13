@@ -1,5 +1,6 @@
 """Service Auth — point d'entrée FastAPI. Documentation interactive : /docs"""
 import logging
+import time
 from contextlib import asynccontextmanager
 
 import psycopg
@@ -18,13 +19,19 @@ def create_demo_users():
     if not config.DEMO_PASSWORD:
         log.warning("DEMO_PASSWORD vide : aucun compte de démonstration créé")
         return
-    try:
-        with psycopg.connect(config.DATABASE_URL, row_factory=dict_row) as conn:
-            for email, role in config.DEMO_USERS:
-                if repo.create_user(conn, email, config.DEMO_PASSWORD, [role]):
-                    log.info("compte de démonstration créé : %s (%s)", email, role)
-    except psycopg.OperationalError:
-        log.error("base indisponible au démarrage : comptes de démonstration non créés")
+    # Au tout premier démarrage, PostgreSQL peut encore exécuter ses scripts d'initialisation :
+    # on réessaie toutes les 3 s pendant 1 min au lieu d'abandonner au premier échec.
+    for attempt in range(1, 21):
+        try:
+            with psycopg.connect(config.DATABASE_URL, row_factory=dict_row) as conn:
+                for email, role in config.DEMO_USERS:
+                    if repo.create_user(conn, email, config.DEMO_PASSWORD, [role]):
+                        log.info("compte de démonstration créé : %s (%s)", email, role)
+            return
+        except psycopg.OperationalError:
+            log.warning("base pas encore prête (essai %d/20), nouvel essai dans 3 s", attempt)
+            time.sleep(3)
+    log.error("base indisponible au démarrage : comptes de démonstration non créés")
 
 
 @asynccontextmanager

@@ -13,7 +13,7 @@
 # (fonction et non tableau associatif : le bash du Mac est trop ancien pour « declare -A »)
 groupe() {
   case "$1" in
-    base)       echo "postgres mongo auth-service catalog-service inventory-service payments-service orders-service gateway" ;;
+    base)       echo "postgres mongo auth-service catalog-service inventory-service payments-service orders-service gateway web" ;;
     obs)        echo "prometheus grafana jaeger pushgateway" ;;
     temps-reel) echo "kafka kafka-init simulator streaming analytics-service" ;;
     lac)        echo "minio lake-init lake-stream lake-pipeline pushgateway kafka kafka-init" ;;

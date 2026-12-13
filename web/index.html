@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market — Plateforme data skincare</title>
+<style>
+  :root {
+    --accent: #2563EB; --ink: #1A1D23; --mut: #6B7280; --line: #E2E4E9; --bg: #F7F6F3; --card: #FFFFFF;
+    --side: #12151C; --ok: #16A34A; --warn: #B45309; --bad: #B91C1C;
+    --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --head: 'Space Grotesk', var(--sans);
+    --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: #EDEBE6; font-family: var(--sans); color: var(--ink); min-height: 100vh; }
+  button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; max-width: 1440px; margin: 0 auto; background: var(--bg); }
+  .side { background: var(--side); color: #E7E9EE; padding: 24px 16px; display: flex; flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100vh; }
+  .brand { font-family: var(--head); font-size: 20px; font-weight: 600; color: #fff; padding: 0 8px; }
+  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; color: #9CA3AF; cursor: pointer; }
+  .nav button:hover { background: #181D28; }
+  .nav button.on { background: #1C2230; color: #7FA6FF; }
+  .nav button:focus-visible { outline: 2px solid #7FA6FF; }
+  .lock { font-size: 11px; color: #6B7280; }
+  .side-foot { margin-top: auto; font-size: 11px; line-height: 1.5; color: #6B7280; border-top: 1px solid #262B36; padding-top: 14px; }
+
+  .main { padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .title { font-family: var(--head); font-size: 22px; font-weight: 600; margin: 0; }
+  .sub { font-size: 13px; color: var(--mut); margin-top: 4px; }
+  .who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .who label { font-size: 12px; color: var(--mut); }
+  .who select { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 10px; }
+  .live { display: inline-flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 500; color: var(--ok); }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { .live i { animation: none; } }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .card h2 { font-family: var(--head); font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+  .grid { display: grid; gap: 16px; }
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .two { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .kpi { all: unset; box-sizing: border-box; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+  .kpi.sel { border: 2px solid var(--accent); padding: 15px 17px; }
+  .kpi:focus-visible { outline: 2px solid var(--accent); }
+  .kpi .l { font-size: 13px; color: var(--mut); }
+  .kpi .v { font-family: var(--mono); font-size: 26px; font-weight: 600; transition: color .3s; }
+  .kpi .d { font-size: 12px; font-weight: 500; }
+  .detail { font-size: 13px; color: #374151; background: #F3F4F6; border-radius: 8px; padding: 10px 12px; }
+
+  .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl th { text-align: left; font-size: 12px; font-weight: 500; color: var(--mut); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .tbl td { padding: 11px 8px; border-bottom: 1px solid #F1F2F4; vertical-align: middle; }
+  .tbl tr.sel td { background: #F3F4F6; }
+  .tbl tr[data-act] { cursor: pointer; }
+  .tbl tr[data-act]:hover td { background: #FAFAFA; }
+  .mono { font-family: var(--mono); }
+  .scroll { overflow-x: auto; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+  .p-ok { background: #DCFCE7; color: #15803D; } .p-bad { background: #FEE2E2; color: var(--bad); }
+  .p-warn { background: #FEF3C7; color: var(--warn); } .p-info { background: #DBEAFE; color: #1D4ED8; } .p-grey { background: #E5E7EB; color: #374151; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; flex-shrink: 0; }
+
+  .bars { display: flex; align-items: flex-end; gap: 8px; height: 130px; }
+  .bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; font-size: 10px; color: #9CA3AF; }
+  .bar b { display: block; width: 100%; max-width: 28px; background: #DCE3F5; border-radius: 4px 4px 0 0; transition: height .4s; }
+  .bar.peak b { background: var(--accent); } .bar.peak { color: var(--ink); font-weight: 600; }
+  .track { background: #EEF0F3; border-radius: 999px; height: 10px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 999px; transition: width .4s; }
+  .list { display: flex; flex-direction: column; gap: 4px; }
+  .list .it { display: flex; gap: 10px; padding: 8px; border-radius: 8px; font-size: 13px; align-items: flex-start; }
+  .list .it small { display: block; color: #9CA3AF; font-size: 11px; margin-top: 2px; }
+
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 14px; font-weight: 500; }
+  .btn:hover { background: #F9FAFB; }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.pri:hover { filter: brightness(.93); }
+  .btn.dng { color: var(--bad); border-color: #FECACA; }
+  .btn.sm { padding: 5px 10px; font-size: 12px; }
+  .btn[disabled] { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .space { justify-content: space-between; }
+  .tools input[type=search] { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-width: 200px; flex: 1; background: #fff; }
+  .tools select { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; }
+  .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .prod { background: #FAFAF9; border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .prod.off { opacity: .6; }
+  .prod h3 { margin: 0; font-size: 14px; font-weight: 600; }
+  .prod .c { font-size: 12px; color: var(--mut); }
+  .prod .pr { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+
+  .note { font-size: 12px; color: var(--mut); background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 8px; padding: 8px 12px; }
+  .toast { position: fixed; right: 16px; bottom: 16px; background: #111827; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 13px; max-width: calc(100vw - 32px); box-shadow: 0 8px 24px rgba(0,0,0,.25); z-index: 30; }
+  .toast.err { background: #991B1B; }
+  .back { position: fixed; inset: 0; background: rgba(17,24,39,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+  .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 480px; max-height: 92vh; overflow: auto; padding: 22px; }
+  .modal h2 { font-family: var(--head); margin: 0 0 14px; font-size: 18px; }
+  .f { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+  .f label { font-size: 13px; font-weight: 500; }
+  .f input, .f select, .f textarea { border: 1px solid #D1D5DB; border-radius: 8px; padding: 9px 10px; background: #fff; width: 100%; }
+  .f input[aria-invalid=true], .f select[aria-invalid=true] { border-color: #DC2626; }
+  .f .e { color: var(--bad); font-size: 12px; min-height: 0; }
+  .f .h { color: var(--mut); font-size: 12px; }
+  .f2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .login { max-width: 380px; margin: 12vh auto; }
+
+  .tabbar { display: none; }
+  @media (max-width: 1000px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .two { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .side { position: static; height: auto; padding: 12px; gap: 8px; flex-direction: row; align-items: center; overflow-x: auto; }
+    .brand { padding: 0 8px 0 4px; }
+    .nav { flex-direction: row; }
+    .nav button { white-space: nowrap; }
+    .side-foot, .lock { display: none; }
+    .main { padding: 16px 16px 32px; }
+    .f2 { grid-template-columns: 1fr; }
+    .tools { flex-direction: column; align-items: stretch; }
+    .tools .row { width: 100%; }
+    .tools input[type=search] { min-width: 0; flex: 1 1 100%; }
+    .tools .btn.pri { width: 100%; }
+    .kpi .v { font-size: 22px; }
+  }
+  @media (max-width: 420px) { .kpis { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<style>
+  .login .f input { font-size: 14px; }
+  .who .sub { margin: 0; display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .card a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="toast-zone" aria-live="polite"></div>
+<script>
+/* =====================================================================
+   Market — interface reliée aux VRAIES API (via la gateway Traefik, même adresse : pas de CORS).
+   Chaque chiffre affiché vient d'un appel réseau : aucune donnée écrite en dur.
+   Sources : /api/v1/... (microservices) et /prom/... (Prometheus, derrière la vérification du jeton).
+   ===================================================================== */
+const API = '/api/v1';
+const REFRESH_MS = 5000;                                 // rafraîchissement de l'onglet affiché
+
+/* ---------- Rôles : quels onglets afficher (les API vérifient de leur côté : 403 sinon) ---------- */
+const ROLE_TABS = {
+  admin:           ['overview','orders','catalog','logistics','observability','access'],
+  catalog_manager: ['overview','catalog'],
+  analyst:         ['overview','orders','catalog','logistics','observability'],
+  logistics:       ['overview','orders','catalog','logistics']
+};
+const TABS = [
+  { id: 'overview',      label: "Vue d'ensemble",  title: "Vue d'ensemble — temps réel",  sub: 'Mis à jour en continu' },
+  { id: 'orders',        label: 'Commandes',       title: 'Commandes',                    sub: 'Flux transactionnel — PostgreSQL (schéma orders)' },
+  { id: 'catalog',       label: 'Catalogue',       title: 'Catalogue produits',           sub: 'Store documentaire — MongoDB · CRUD via GraphQL' },
+  { id: 'logistics',     label: 'Logistique',      title: 'Logistique & stocks',          sub: 'Ingestion continue — Kafka vers le Lakehouse' },
+  { id: 'observability', label: 'Observabilité',   title: 'Observabilité plateforme',     sub: 'Microservices, API & streaming' },
+  { id: 'access',        label: 'Accès & rôles',   title: 'Accès & rôles',                sub: 'Bonus — service Auth (schéma PostgreSQL auth)' }
+];
+const STATUS = {
+  PAID: ['Payée','ok'], PREPARING: ['En préparation','info'], DELIVERED: ['Livrée','grey'],
+  PAYMENT_FAILED: ['Paiement en échec','bad'], CANCELLED: ['Annulée','grey'], PENDING: ['En attente','warn']
+};
+const ALERT_COLOR = { STOCK_LOW: '#DC2626', PAYMENT_FAILURE_SPIKE: '#B45309', ORDER_PEAK: '#2563EB', ABANDONED_CART: '#2563EB' };
+const EUR = n => (n / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+const NUM = n => Number(n).toLocaleString('fr-FR');
+
+/* ---------- État ---------- */
+const S = {
+  auth: null,                       // { access, refresh, email, roles }
+  tab: 'overview', kpi: 'orders', modal: null, errors: {},
+  q: '', cat: '', showOff: false, orderStatus: '',
+  data: {},                         // dernières réponses des API, par clé
+  err: {},                          // erreur par bloc (ex. 403, service arrêté)
+  names: {}                         // cache nom de produit (GraphQL)
+};
+try { S.auth = JSON.parse(sessionStorage.getItem('market-auth')); } catch (e) { S.auth = null; }
+const saveAuth = () => { try { S.auth ? sessionStorage.setItem('market-auth', JSON.stringify(S.auth)) : sessionStorage.removeItem('market-auth'); } catch (e) {} };
+
+/* ---------- Utilitaires ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = s => document.querySelector(s);
+const has = (...r) => !!S.auth && S.auth.roles.some(x => r.includes(x));
+const allowedTabs = () => [...new Set((S.auth?.roles || []).flatMap(r => ROLE_TABS[r] || []))];
+const ago = d => { const s = Math.max(0, (Date.now() - new Date(d)) / 1000); return s < 60 ? `il y a ${Math.round(s)} s` : s < 3600 ? `il y a ${Math.round(s / 60)} min` : `il y a ${Math.round(s / 3600)} h`; };
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'k' + Date.now() + Math.random().toString(16).slice(2));
+function toast(msg, err) {
+  const z = $('#toast-zone'); z.innerHTML = `<div class="toast ${err ? 'err' : ''}" role="status">${esc(msg)}</div>`;
+  clearTimeout(toast.t); toast.t = setTimeout(() => z.innerHTML = '', 4000);
+}
+function decodeJwt(t) {
+  const p = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+  return JSON.parse(decodeURIComponent(escape(atob(p + '==='.slice((p.length + 3) % 4)))));
+}
+
+/* ---------- Appels réseau ---------- */
+function serviceName(path) {
+  const m = { dashboard: 'Analytics', alerts: 'Analytics', orders: 'Commandes', graphql: 'Catalogue', inventory: 'Stock',
+              warehouses: 'Stock', admin: 'Auth', auth: 'Auth', payments: 'Paiement', prom: 'Prometheus' };
+  const k = Object.keys(m).find(k => path.includes(k));
+  return k ? m[k] : '';
+}
+class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+
+async function api(path, opts = {}, retried = false) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (S.auth) headers.Authorization = 'Bearer ' + S.auth.access;
+  const r = await fetch(path.startsWith('/') ? path : API + '/' + path, { ...opts, headers });
+  if (r.status === 401 && S.auth && !retried && await refreshToken()) return api(path, opts, true);
+  if (r.status === 401 && S.auth && retried) { logout('Session expirée : reconnectez-vous.'); }
+  const body = r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text();
+  if (!r.ok) {
+    const msg = r.status === 403 ? '403 — rôle insuffisant'
+      : r.status === 429 ? '429 — trop de requêtes (limite de la gateway)'
+      : r.status >= 502 ? `Service ${serviceName(path)} indisponible`
+      : (body && body.detail ? (typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)) : `Erreur ${r.status}`);
+    throw new ApiError(r.status, msg);
+  }
+  return body;
+}
+async function refreshToken() {
+  try {
+    const r = await fetch(API + '/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                   body: JSON.stringify({ refresh_token: S.auth.refresh }) });
+    if (!r.ok) return false;
+    const t = await r.json(); S.auth.access = t.access_token; S.auth.refresh = t.refresh_token || S.auth.refresh; saveAuth();
+    return true;
+  } catch (e) { return false; }
+}
+async function gql(query, variables = {}) {
+  const r = await api('graphql', { method: 'POST', body: JSON.stringify({ query, variables }) });
+  if (r.errors && r.errors.length) {
+    const e = r.errors[0], code = e.extensions?.code;
+    throw new ApiError(code === 'FORBIDDEN' ? 403 : code === 'UNAUTHENTICATED' ? 401 : 400,
+                       code === 'FORBIDDEN' ? '403 — rôle insuffisant' : e.message);
+  }
+  return r.data;
+}
+async function prom(query) {                              // une valeur par série : [{metric, value}]
+  const r = await api('/prom/api/v1/query?query=' + encodeURIComponent(query));
+  return r.data.result.map(x => ({ metric: x.metric, value: parseFloat(x.value[1]) }));
+}
+async function load(key, fn) {                            // charge un bloc ; garde l'erreur pour l'afficher
+  try { S.data[key] = await fn(); delete S.err[key]; }
+  catch (e) { S.err[key] = e.message || String(e); }
+}
+async function productNames(ids) {
+  const miss = [...new Set(ids)].filter(id => !(id in S.names));
+  if (!miss.length) return;
+  const q = 'query { ' + miss.map(id => `p${id}: product(productId: ${Number(id)}) { name }`).join(' ') + ' }';
+  try { const d = await gql(q); miss.forEach(id => S.names[id] = d['p' + id]?.name || `Produit #${id}`); }
+  catch (e) { miss.forEach(id => S.names[id] = `Produit #${id}`); }
+}
+const errBox = key => S.err[key] ? `<div class="note" style="margin-bottom:10px">⚠ ${esc(S.err[key])}</div>` : '';
+
+/* ---------- Chargement des données par onglet ---------- */
+const LOADERS = {
+  async overview() {
+    await Promise.all([
+      load('summary', () => api('dashboard/summary')),
+      load('hours', () => api('dashboard/orders-per-hour')),
+      load('funnel', () => api('dashboard/funnel')),
+      load('alerts', () => api('alerts?limit=8')),
+      load('low', () => api('inventory/low-stock?limit=100'))
+    ]);
+    if (S.data.low) await productNames(S.data.low.slice(0, 6).map(s => s.product_id));
+  },
+  async orders() {
+    await load('orders', () => api('orders?limit=25' + (S.orderStatus ? '&status=' + S.orderStatus : '')));
+  },
+  async catalog() {
+    await load('categories', async () => (await gql('{ categories }')).categories);
+    await load('products', async () => (await gql(
+      `query($s: String, $c: String, $st: ProductStatus) { products(search: $s, category: $c, status: $st, limit: 12) {
+         productId name brand category priceCents status tags } }`,
+      { s: S.q.trim() || null, c: S.cat || null, st: S.showOff ? 'INACTIVE' : 'ACTIVE' })).products);
+    if (S.data.products) await Promise.all(S.data.products.map(async p => {
+      try { p.stock = await api('inventory/' + p.productId); } catch (e) { p.stock = null; }
+    }));
+  },
+  async logistics() {
+    await Promise.all([
+      load('warehouses', () => api('warehouses')),
+      load('lakeFill', () => prom('lake_warehouse_fill_ratio')),
+      load('lakeAge', () => prom('time() - lake_last_success_timestamp_seconds')),
+      load('lakeQuality', () => prom('lake_quality_valid_ratio')),
+      load('lakeQuarantine', () => prom('lake_quarantine_rows'))
+    ]);
+  },
+  async observability() {
+    await Promise.all([
+      load('up', () => prom('up')),
+      load('healthy', () => prom('service_healthy')),
+      load('p95', () => prom('histogram_quantile(0.95, sum by (service, le) (rate(http_request_duration_seconds_bucket[5m])))')),
+      load('errs', () => prom('100 * sum by (service) (rate(http_requests_total{status=~"5.."}[5m])) / sum by (service) (rate(http_requests_total[5m]))')),
+      load('rps', () => prom('sum by (service) (rate(http_requests_total[5m]))')),
+      load('cb', () => prom('circuit_breaker_state')),
+      load('lag', () => prom('sum(spark_stream_kafka_lag_messages)')),
+      load('fresh', () => prom('dashboard_data_freshness_seconds')),
+      load('gw', () => prom('sum by (code) (rate(traefik_entrypoint_requests_total[5m]))')),
+      load('lakeAge', () => prom('time() - lake_last_success_timestamp_seconds')),
+      load('firing', () => prom('ALERTS{alertstate="firing"}'))
+    ]);
+  },
+  async access() {
+    await load('users', () => api('admin/users'));
+  }
+};
+async function refresh() {
+  if (!S.auth || S.modal) return;
+  const tab = S.tab;
+  await LOADERS[tab]();
+  if (tab === S.tab && !S.modal) render();
+}
+
+/* ---------- Vues ---------- */
+function viewOverview() {
+  const s = S.data.summary, f = S.data.funnel, low = S.data.low || [];
+  const out = low.filter(x => x.available === 0).length;
+  const K = [
+    ['orders', "Commandes aujourd'hui", s ? NUM(s.orders_total) : '…', s ? `${NUM(s.orders_paid)} payées · ${NUM(s.orders_failed)} en échec` : '', 'var(--mut)',
+     'Calculé par fenêtre de 30 s depuis Kafka (Spark Streaming).'],
+    ['revenue', "Chiffre d'affaires du jour", s ? EUR(s.revenue_cents) : '…', 'commandes payées', 'var(--ok)', 'Somme des commandes payées du jour.'],
+    ['basket', 'Panier moyen', s ? EUR(s.avg_basket_cents) : '…', 'CA ÷ commandes payées', 'var(--mut)', 'Chiffre d’affaires ÷ nombre de commandes payées.'],
+    ['stock', 'Produits sous le seuil', S.data.low ? NUM(low.length) + (low.length >= 100 ? '+' : '') : '…', `${out} en rupture (0 disponible)`, out ? 'var(--bad)' : 'var(--warn)',
+     'Lu avec l’API du service Stock : disponible ≤ seuil de réapprovisionnement.']
+  ];
+  const sel = K.find(k => k[0] === S.kpi) || K[0];
+  const fresh = s && s.freshness_seconds != null ? `mis à jour il y a ${Math.round(s.freshness_seconds)} s` : 'aucune donnée aujourd’hui';
+  const hours = S.data.hours || [], mx = Math.max(1, ...hours.map(h => h.orders));
+  const peak = hours.reduce((a, h) => h.orders > (a?.orders ?? -1) ? h : a, null);
+  const bars = hours.length ? hours.map(h => `<div class="bar ${peak && h.hour === peak.hour ? 'peak' : ''}" title="${h.orders} commandes"><b style="height:${Math.round(110 * h.orders / mx)}px"></b>${esc(h.hour)}</div>`).join('')
+                            : '<p class="sub">Aucune commande aujourd’hui pour l’instant.</p>';
+  const stock = low.slice(0, 6).map(x => {
+    const t = x.available === 0 ? ['p-bad', 'Rupture'] : x.available <= x.reorder_level / 2 ? ['p-bad', 'Critique'] : ['p-warn', 'Attention'];
+    return `<tr><td><b>${esc(S.names[x.product_id] || '#' + x.product_id)}</b> <span class="mono sub">#${x.product_id}</span></td><td class="mono">${x.available}</td><td class="mono">${x.reorder_level}</td><td><span class="pill ${t[0]}">${t[1]}</span></td></tr>`;
+  }).join('');
+  const al = (S.data.alerts || []).map(a => `<div class="it"><span class="dot" style="background:${ALERT_COLOR[a.type] || '#6B7280'};margin-top:5px"></span><div>${esc(a.message)}<small>${ago(a.created_at)} · détectée en ${a.detection_delay_seconds.toFixed(1)} s</small></div></div>`).join('')
+             || '<p class="sub">Aucune alerte.</p>';
+  const funnel = f ? `<div class="detail" style="margin-top:10px">15 dernières minutes : <b>${NUM(f.views)}</b> vues → <b>${NUM(f.add_to_cart)}</b> ajouts au panier → <b>${NUM(f.checkouts)}</b> paiements · <b>${NUM(f.abandoned_carts)}</b> paniers abandonnés</div>` : '';
+  return `
+    ${errBox('summary')}
+    <div class="grid kpis">${K.map(k => `<button class="kpi ${S.kpi === k[0] ? 'sel' : ''}" data-act="kpi" data-id="${k[0]}"><span class="l">${k[1]}</span><span class="v">${k[2]}</span><span class="d" style="color:${k[4]}">${esc(k[3])}</span></button>`).join('')}</div>
+    <div class="detail" aria-live="polite"><b>${sel[1]}</b> — ${sel[5]} <span style="color:var(--mut)">· ${fresh}</span></div>
+    <div class="grid two">
+      <div class="grid" style="align-content:start">
+        <div class="card"><h2>Commandes par heure — aujourd'hui</h2>${errBox('hours')}<div class="bars">${bars}</div></div>
+        <div class="card"><h2>Produits en tension de stock</h2>${errBox('low')}<div class="scroll"><table class="tbl"><thead><tr><th>Produit</th><th>Disponible</th><th>Seuil</th><th>Statut</th></tr></thead><tbody>${stock || '<tr><td colspan="4" class="sub">Aucun produit sous le seuil.</td></tr>'}</tbody></table></div></div>
+      </div>
+      <div class="card" style="align-self:start"><h2>Alertes temps réel</h2>${errBox('alerts')}<div class="list">${al}</div>${errBox('funnel')}${funnel}</div>
+    </div>`;
+}
+
+function viewOrders() {
+  const rows = (S.data.orders || []).map(o => {
+    const [label, tone] = STATUS[o.status] || [o.status, 'grey'];
+    return `<tr data-act="order" data-id="${o.id}"><td class="mono">#${o.id}</td><td><b>${esc(o.customer_name)}</b></td><td class="mono">${EUR(o.total_cents)}</td><td><span class="pill p-${tone}">${label}</span></td><td style="color:var(--mut)">${new Date(o.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td></tr>`;
+  }).join('');
+  const opts = ['', ...Object.keys(STATUS)].map(k => `<option value="${k}" ${S.orderStatus === k ? 'selected' : ''}>${k ? STATUS[k][0] : 'Tous les statuts'}</option>`).join('');
+  return `<div class="card">
+    <div class="row space tools" style="margin-bottom:12px"><div class="row"><h2 style="margin:0">Commandes récentes</h2><select id="ostatus" aria-label="Statut">${opts}</select></div>
+      ${has('admin') ? '<button class="btn pri" data-act="new-order">+ Passer une commande</button>' : ''}</div>
+    ${errBox('orders')}
+    <div class="scroll"><table class="tbl"><thead><tr><th>Référence</th><th>Client</th><th>Montant</th><th>Statut</th><th>Date</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="sub">Aucune commande.</td></tr>'}</tbody></table></div>
+    <p class="sub">Lecture : admin, analyst, logistics. Création d'une commande : admin ou compte de service seulement.</p></div>`;
+}
+
+function viewCatalog() {
+  const w = has('admin', 'catalog_manager');
+  const list = S.data.products || [];
+  const cards = list.map(p => {
+    const off = p.status === 'INACTIVE', st = p.stock;
+    return `<div class="prod ${off ? 'off' : ''}">
+      <h3>${esc(p.name)}</h3><div class="c">${esc(p.brand || '')} · ${esc(p.category)} · <span class="mono">#${p.productId}</span> ${off ? '<span class="pill p-grey">archivé</span>' : ''}</div>
+      <div class="pr"><span class="mono"><b>${EUR(p.priceCents)}</b></span><span class="c">${st ? `Stock ${st.available} dispo` : 'Stock —'}</span></div>
+      ${w ? `<div class="row" style="margin-top:6px">
+        <button class="btn sm" data-act="edit" data-id="${p.productId}">Modifier</button>
+        <button class="btn sm" data-act="toggle" data-id="${p.productId}">${off ? 'Réactiver' : 'Archiver'}</button>
+        <button class="btn sm dng" data-act="del" data-id="${p.productId}">Supprimer</button></div>` : ''}
+    </div>`;
+  }).join('');
+  const cats = (S.data.categories || []).map(c => `<option ${S.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  return `
+    <div class="card">
+      <div class="row space tools" style="margin-bottom:14px">
+        <div class="row" style="flex:1;min-width:0">
+          <input type="search" id="q" placeholder="Rechercher un produit" value="${esc(S.q)}" aria-label="Rechercher un produit">
+          <select id="cat" aria-label="Catégorie"><option value="">Toutes catégories</option>${cats}</select>
+          ${w ? `<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" id="off" ${S.showOff ? 'checked' : ''}> Voir les archivés</label>` : ''}
+        </div>
+        ${w ? '<button class="btn pri" data-act="new">+ Nouveau produit</button>' : ''}
+      </div>
+      ${w ? '' : '<div class="note" style="margin-bottom:14px">Lecture seule : seuls les rôles admin et catalog_manager peuvent créer, modifier ou supprimer un produit (403 sinon).</div>'}
+      ${errBox('products')}
+      ${list.length ? `<div class="pgrid">${cards}</div>` : '<p class="sub">Aucun produit ne correspond.</p>'}
+      <p class="sub" style="margin-top:14px">${list.length} produit(s) affiché(s). Un produit déjà commandé ne se supprime pas : on l'archive.</p>
+    </div>`;
+}
+
+function viewLogistics() {
+  const lake = Object.fromEntries((S.data.lakeFill || []).map(x => [x.metric.warehouse, x.value]));
+  const rows = (S.data.warehouses || []).map(w => {
+    const alert = w.status === 'saturation_proche';
+    const t = alert ? ['p-warn', 'Saturation proche', 'var(--warn)'] : ['p-ok', 'Nominal', '#15803D'];
+    const lk = lake[w.name];
+    return `<tr><td><b>${esc(w.name)}</b></td><td style="min-width:140px"><div class="track"><div class="fill" style="width:${Math.min(100, w.fill_rate)}%;background:${t[2]}"></div></div></td>
+      <td class="mono">${w.fill_rate.toLocaleString('fr-FR')} %</td><td class="mono">${NUM(w.stored_units)} / ${NUM(w.capacity_units)}</td>
+      <td class="mono" title="Valeur calculée par le Data Lake (consumption.warehouse_fill_rate)">${lk != null ? (lk * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' %' : '—'}</td>
+      <td><span class="pill ${t[0]}">${t[1]}</span></td></tr>`;
+  }).join('');
+  const age = S.data.lakeAge?.[0]?.value;
+  const q = (S.data.lakeQuality || []).sort((a, b) => a.value - b.value).slice(0, 4)
+    .map(x => `<span class="pill ${x.value < 0.95 ? 'p-warn' : 'p-ok'}">${esc(x.metric.table)} ${(x.value * 100).toFixed(1)} %</span>`).join(' ');
+  const quar = (S.data.lakeQuarantine || []).filter(x => x.value > 0).map(x => `${esc(x.metric.table)} : ${x.value}`).join(' · ');
+  return `<div class="card"><h2>Entrepôts — taux de remplissage (stock ÷ capacité)</h2>${errBox('warehouses')}
+    <div class="scroll"><table class="tbl"><thead><tr><th>Entrepôt</th><th>Remplissage (API Stock)</th><th></th><th>Unités / capacité</th><th>Data Lake</th><th>Statut</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="sub">Alerte au-dessus de 90 %. ${has('admin', 'logistics') ? 'Votre rôle peut modifier le stock.' : 'Votre rôle ne peut pas modifier le stock.'}</p>
+    ${has('admin', 'logistics') ? '<div class="row" style="margin-top:8px"><button class="btn" data-act="stock-edit">Modifier le stock d’un produit</button></div>' : ''}</div>
+    <div class="card"><h2>Data Lake — dernier passage du pipeline</h2>${errBox('lakeAge')}
+      <p class="sub" style="margin:0 0 8px">${age != null ? `Dernier passage : il y a ${age < 90 ? Math.round(age) + ' s' : Math.round(age / 60) + ' min'}` : 'Aucun passage pour l’instant'}</p>
+      ${q ? `<div class="row" style="gap:6px">Qualité : ${q}</div>` : ''}
+      ${quar ? `<p class="sub">Quarantaine — ${quar}</p>` : ''}
+    </div>`;
+}
+
+function viewObs() {
+  const by = (key, label = 'service') => Object.fromEntries((S.data[key] || []).map(x => [x.metric[label], x.value]));
+  const up = Object.fromEntries((S.data.up || []).filter(x => x.metric.job === 'services').map(x => [x.metric.service, x.value]));
+  const healthy = by('healthy'), p95 = by('p95'), errs = by('errs'), rps = by('rps');
+  const names = { auth: 'Service Auth', catalog: 'Service Catalogue', inventory: 'Service Stock', payments: 'Service Paiement', orders: 'Service Commandes', analytics: 'Service Analytics' };
+  const row = (name, lat, err, ok, warn) => {
+    const st = !ok ? ['var(--bad)', 'Injoignable'] : warn ? ['var(--warn)', 'Dégradé'] : ['var(--ok)', 'OK'];
+    return `<tr><td><span class="dot" style="background:${st[0]}"></span><b>${name}</b></td><td class="mono">${lat}</td><td class="mono">${err}</td><td style="font-weight:500;color:${st[0]}">${st[1]}</td></tr>`;
+  };
+  let rows = Object.keys(names).map(s => {
+    const ok = up[s] === 1, lat = p95[s] != null && isFinite(p95[s]) ? Math.round(p95[s] * 1000) + ' ms' : '—';
+    const e = errs[s] != null && isFinite(errs[s]) ? errs[s].toFixed(1).replace('.', ',') + ' %' : '0 %';
+    return row(names[s], lat, `${e} · ${(rps[s] || 0).toFixed(1).replace('.', ',')} req/s`, ok, healthy[s] === 0 || (errs[s] || 0) > 1 || (p95[s] || 0) > 0.5);
+  }).join('');
+  const gw = (S.data.gw || []).map(x => `${x.metric.code} : ${x.value.toFixed(2).replace('.', ',')}/s`).join(' · ');
+  const gwUp = (S.data.up || []).find(x => x.metric.job === 'gateway');
+  rows = row('API Gateway (Traefik)', '—', gw || 'aucune requête', gwUp?.value === 1, false) + rows;
+  const lag = S.data.lag?.[0]?.value, fresh = S.data.fresh?.[0]?.value, sUp = (S.data.up || []).find(x => x.metric.job === 'streaming');
+  rows += row('Spark Streaming (Kafka → KPI)', fresh != null && fresh >= 0 ? `fraîcheur ${Math.round(fresh)} s` : '—', lag != null ? `lag ${NUM(lag)} msg` : '—', sUp?.value === 1, (lag || 0) > 1000 || (fresh || 0) > 60);
+  const la = S.data.lakeAge?.[0]?.value;
+  rows += row('Pipeline Data Lake (Spark + Delta)', la != null ? `dernier passage il y a ${Math.round(la / 60)} min` : '—', '—', la != null, la != null && la > 1800);
+  const cbName = { 0: 'fermé', 1: 'semi-ouvert', 2: 'OUVERT' };
+  const cb = (S.data.cb || []).map(x => `<span class="pill ${x.value === 2 ? 'p-bad' : x.value === 1 ? 'p-warn' : 'p-ok'}">${esc(x.metric.target)} : ${cbName[x.value]}</span>`).join(' ');
+  const firing = (S.data.firing || []).map(x => `<div class="it"><span class="dot" style="background:var(--bad);margin-top:5px"></span><div><b>${esc(x.metric.alertname)}</b><small>${esc(x.metric.service || x.metric.target || x.metric.warehouse || x.metric.table || '')}</small></div></div>`).join('');
+  return `<div class="grid two">
+    <div class="card"><h2>Services & pipelines — santé en direct</h2>${errBox('up')}
+      <div class="scroll"><table class="tbl"><thead><tr><th>Service / pipeline</th><th>Latence p95</th><th>Erreurs / débit</th><th>Statut</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="sub">Disjoncteurs du service Commandes : ${cb || '—'}</p>
+      <p class="sub">Détail : <a href="http://localhost:3000" target="_blank" rel="noopener">Grafana</a> · <a href="http://localhost:16686" target="_blank" rel="noopener">Jaeger (traces)</a></p></div>
+    <div class="card" style="align-self:start"><h2>Alertes en cours</h2>${errBox('firing')}<div class="list">${firing || '<p class="sub">Aucune alerte en cours ✅</p>'}</div></div></div>`;
+}
+
+function viewAccess() {
+  const ru = (S.data.users || []).map(u => `<tr><td class="mono">${esc(u.email)}</td><td>${u.roles.map(x => `<span class="pill p-info">${esc(x)}</span>`).join(' ')}</td><td>${u.is_active ? '<span class="pill p-ok">actif</span>' : '<span class="pill p-grey">inactif</span>'}</td></tr>`).join('');
+  // Matrice = celle appliquée par les services (require_role dans chaque routeur)
+  const feats = [['Lire le catalogue','1111'],['Créer / modifier / supprimer un produit','1100'],['Lire les commandes','1011'],['Créer une commande','1000'],['Lire les entrepôts','1011'],['Modifier le stock','1001'],['Gérer utilisateurs et rôles','1000']];
+  const m = feats.map(([n, v]) => `<tr><td>${n}</td>${[...v].map(c => `<td style="text-align:center">${c === '1' ? '<span class="pill p-ok">oui</span>' : '<span style="color:#9CA3AF">—</span>'}</td>`).join('')}</tr>`).join('');
+  return `<div class="grid two" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)">
+    <div class="card"><h2>Matrice des droits</h2><div class="scroll"><table class="tbl"><thead><tr><th>Action</th><th>admin</th><th>catalog_<wbr>manager</th><th>analyst</th><th>logistics</th></tr></thead><tbody>${m}</tbody></table></div>
+    <p class="sub">Le rôle <span class="mono">service_account</span> est un jeton court entre services, pas un compte de connexion.</p></div>
+    <div class="card" style="align-self:start"><h2>Utilisateurs (auth.users)</h2>${errBox('users')}<div class="scroll"><table class="tbl"><thead><tr><th>Email</th><th>Rôles</th><th>État</th></tr></thead><tbody>${ru}</tbody></table></div>
+      <div class="row" style="margin-top:10px"><button class="btn" data-act="new-user">+ Nouvel utilisateur</button></div></div></div>`;
+}
+
+/* ---------- Fenêtres (formulaires) ---------- */
+const field = (k, label, val, extra = '') => `<div class="f"><label for="f-${k}">${label}</label><input id="f-${k}" name="${k}" value="${esc(val ?? '')}" ${S.errors[k] ? 'aria-invalid="true"' : ''} ${extra}><div class="e">${esc(S.errors[k] || '')}</div></div>`;
+function modalHtml() {
+  const f = S.modal; if (!f) return '';
+  let title, body;
+  if (f.kind === 'product') {
+    title = f.id ? 'Modifier le produit' : 'Nouveau produit';
+    const cats = (S.data.categories || []).map(c => `<option ${f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
+    body = field('name', 'Nom *', f.name, 'maxlength="120"') + field('brand', 'Marque', f.brand) +
+      `<div class="f2"><div class="f"><label for="f-category">Catégorie *</label><select id="f-category" name="category" ${S.errors.category ? 'aria-invalid="true"' : ''}><option value="">Choisir…</option>${cats}</select><div class="e">${esc(S.errors.category || '')}</div></div>
+       ${field('price', 'Prix (€) *', f.price, 'inputmode="decimal" placeholder="29,90"')}</div>`;
+  } else if (f.kind === 'order') {
+    title = 'Passer une commande';
+    body = field('customer', 'N° client (1 à 500) *', f.customer, 'inputmode="numeric"') +
+      `<div class="f2">${field('product', 'N° produit *', f.product, 'inputmode="numeric"')}${field('qty', 'Quantité *', f.qty, 'inputmode="numeric"')}</div>`;
+  } else if (f.kind === 'order-detail') {
+    title = `Commande #${f.order.id}`;
+    const o = f.order, [label, tone] = STATUS[o.status] || [o.status, 'grey'];
+    body = `<p><span class="pill p-${tone}">${label}</span> · ${esc(o.customer_name)} · ${new Date(o.created_at).toLocaleString('fr-FR')}</p>
+      <table class="tbl"><thead><tr><th>Produit</th><th>Qté</th><th>Prix</th></tr></thead><tbody>${o.items.map(i => `<tr><td>${esc(i.product_name || '#' + i.product_id)}</td><td class="mono">${i.quantity}</td><td class="mono">${EUR(i.unit_price_cents)}</td></tr>`).join('')}</tbody></table>
+      <p class="mono" style="text-align:right"><b>${EUR(o.total_cents)}</b></p>`;
+  } else if (f.kind === 'stock') {
+    title = 'Modifier le stock';
+    body = `<div class="f2">${field('product', 'N° produit *', f.product, 'inputmode="numeric"')}${field('qty', 'Nouvelle quantité *', f.qty, 'inputmode="numeric"')}</div>`;
+  } else if (f.kind === 'user') {
+    title = 'Nouvel utilisateur';
+    body = field('email', 'Email *', f.email) + field('password', 'Mot de passe (8 caractères min.) *', f.password, 'type="password"') +
+      `<div class="f"><label for="f-role">Rôle *</label><select id="f-role" name="role">${Object.keys(ROLE_TABS).map(r => `<option ${f.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`;
+  }
+  const readOnly = f.kind === 'order-detail';
+  return `<div class="back" data-act="close-bg"><form class="modal" id="mform" role="dialog" aria-modal="true" aria-label="${esc(title)}" novalidate>
+    <h2>${esc(title)}</h2>${body}
+    <div class="row space" style="margin-top:8px"><button type="button" class="btn" data-act="close">${readOnly ? 'Fermer' : 'Annuler'}</button>${readOnly ? '' : `<button class="btn pri" type="submit" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Envoi…' : 'Valider'}</button>`}</div>
+  </form></div>`;
+}
+
+async function submitModal(d) {
+  const f = S.modal, e = {};
+  const int = (k, min, max) => { const v = String(d.get(k) || '').trim(); if (!/^\d+$/.test(v) || +v < min || (max && +v > max)) e[k] = `Nombre entier${max ? ` entre ${min} et ${max}` : ` ≥ ${min}`}.`; return +v; };
+  try {
+    if (f.kind === 'product') {
+      Object.assign(f, { name: d.get('name') || '', brand: d.get('brand') || '', category: d.get('category') || '', price: d.get('price') || '' });
+      const price = parseFloat(String(f.price).replace(',', '.'));
+      if (f.name.trim().length < 3) e.name = '3 caractères minimum.';
+      if (!f.category) e.category = 'Choisissez une catégorie.';
+      if (!(price > 0)) e.price = 'Entrez un prix supérieur à 0 (ex. 29,90).';
+      if (Object.keys(e).length) throw e;
+      const input = { name: f.name.trim(), brand: f.brand.trim() || null, category: f.category, priceCents: Math.round(price * 100) };
+      f.busy = true; render();
+      if (f.id) { await gql('mutation($id: Int!, $i: ProductUpdate!) { updateProduct(productId: $id, input: $i) { productId } }', { id: f.id, i: input }); toast('Produit modifié (updateProduct)'); }
+      else { const r = await gql('mutation($i: ProductInput!) { createProduct(input: $i) { productId } }', { i: input }); toast(`Produit #${r.createProduct.productId} créé (createProduct)`); }
+    } else if (f.kind === 'order') {
+      f.customer = d.get('customer'); f.product = d.get('product'); f.qty = d.get('qty');
+      const c = int('customer', 1, 500), p = int('product', 1), q = int('qty', 1, 20);
+      if (Object.keys(e).length) throw e;
+      f.key = f.key || uuid(); f.busy = true; render();
+      const o = await api('orders', { method: 'POST', headers: { 'Idempotency-Key': f.key }, body: JSON.stringify({ customer_id: c, items: [{ product_id: p, quantity: q }] }) });
+      toast(`Commande #${o.id} : ${(STATUS[o.status] || [o.status])[0]} (${EUR(o.total_cents)})`, o.status !== 'PAID');
+    } else if (f.kind === 'stock') {
+      f.product = d.get('product'); f.qty = d.get('qty');
+      const p = int('product', 1), q = int('qty', 0);
+      if (Object.keys(e).length) throw e;
+      f.busy = true; render();
+      const s = await api('inventory/' + p, { method: 'PUT', body: JSON.stringify({ quantity: q }) });
+      toast(`Stock du produit #${p} : ${s.quantity} (dont ${s.reserved} réservés)`);
+    } else if (f.kind === 'user') {
+      Object.assign(f, { email: d.get('email') || '', password: d.get('password') || '', role: d.get('role') });
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) e.email = 'Email invalide.';
+      if (f.password.length < 8) e.password = '8 caractères minimum.';
+      if (Object.keys(e).length) throw e;
+      f.busy = true; render();
+      await api('admin/users', { method: 'POST', body: JSON.stringify({ email: f.email, password: f.password, roles: [f.role] }) });
+      toast(`Utilisateur ${f.email} créé`);
+    }
+    S.modal = null; S.errors = {}; await refresh(); render();
+  } catch (err) {
+    if (err instanceof Error) { f.busy = false; toast(err.message, true); }
+    else { S.errors = err; }
+    render();
+  }
+}
+
+/* ---------- Rendu ---------- */
+function loginHtml() {
+  return `<form class="card login" id="login" novalidate><div class="brand" style="color:var(--ink);padding:0 0 4px">Market</div>
+    <p class="sub" style="margin:0 0 16px">Connexion</p>
+    <div class="f"><label for="l-email">Email</label><input id="l-email" name="email" type="email" autocomplete="username" value="admin@market.test"></div>
+    <div class="f"><label for="l-pw">Mot de passe</label><input id="l-pw" name="password" type="password" autocomplete="current-password"></div>
+    <button class="btn pri" style="width:100%" type="submit">Se connecter</button></form>`;
+}
+function render() {
+  const root = $('#root');
+  if (!S.auth) { root.innerHTML = loginHtml(); return; }
+  const allowed = allowedTabs();
+  if (!allowed.includes(S.tab)) S.tab = allowed[0] || 'overview';
+  const t = TABS.find(x => x.id === S.tab);
+  const nav = TABS.map(n => { const ok = allowed.includes(n.id); return `<button class="${n.id === S.tab ? 'on' : ''}" data-act="tab" data-id="${n.id}" ${ok ? '' : 'disabled aria-disabled="true" style="opacity:.45;cursor:not-allowed"'}>${n.label}${ok ? '' : '<span class="lock">403</span>'}</button>`; }).join('');
+  const body = { overview: viewOverview, orders: viewOrders, catalog: viewCatalog, logistics: viewLogistics, observability: viewObs, access: viewAccess }[S.tab]();
+  const fresh = S.data.summary?.freshness_seconds;
+  const live = fresh == null ? '<span class="live" style="color:var(--mut)"><i style="background:var(--mut)"></i>En attente de données</span>'
+    : fresh < 60 ? '<span class="live"><i></i>En direct</span>'
+    : `<span class="live" style="color:var(--warn)"><i style="background:var(--warn)"></i>Retard ${Math.round(fresh)} s</span>`;
+  root.innerHTML = `<div class="app"><aside class="side"><div class="brand">Market</div><nav class="nav" aria-label="Onglets">${nav}</nav><div class="side-foot">Plateforme Data<br>Skincare</div></aside>
+    <main class="main"><div class="top"><div><h1 class="title">${t.title}</h1><div class="sub">${t.sub}</div></div>
+      <div class="who">${live}<span class="sub">${esc(S.auth.email)} · ${S.auth.roles.map(r => `<span class="pill p-info">${esc(r)}</span>`).join(' ')}</span><button class="btn sm" data-act="logout">Déconnexion</button></div></div>
+      ${body}</main></div>${modalHtml()}`;
+}
+function logout(msg) { S.auth = null; S.data = {}; S.err = {}; S.modal = null; saveAuth(); render(); if (msg) toast(msg, true); }
+
+/* ---------- Événements ---------- */
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-act]'); if (!b) return;
+  const a = b.dataset.act, id = b.dataset.id ? Number(b.dataset.id) : null;
+  if (a === 'close-bg' && ev.target !== b) return;
+  try {
+    if (a === 'logout') logout();
+    else if (a === 'tab') { S.tab = b.dataset.id; render(); await refresh(); }
+    else if (a === 'kpi') { S.kpi = b.dataset.id; render(); }
+    else if (a === 'close' || a === 'close-bg') { S.modal = null; S.errors = {}; render(); }
+    else if (a === 'new') { S.modal = { kind: 'product', name: '', brand: '', category: S.cat, price: '' }; S.errors = {}; render(); $('#f-name').focus(); }
+    else if (a === 'edit') {
+      const p = S.data.products.find(x => x.productId === id);
+      S.modal = { kind: 'product', id, name: p.name, brand: p.brand || '', category: p.category, price: (p.priceCents / 100).toFixed(2).replace('.', ',') }; S.errors = {}; render();
+    }
+    else if (a === 'toggle') {
+      const p = S.data.products.find(x => x.productId === id), off = p.status === 'INACTIVE';
+      await gql(`mutation($id: Int!) { ${off ? 'reactivateProduct' : 'archiveProduct'}(productId: $id) { productId } }`, { id });
+      toast(off ? 'Produit réactivé' : 'Produit archivé (status = INACTIVE)'); await refresh();
+    }
+    else if (a === 'del') {
+      const p = S.data.products.find(x => x.productId === id);
+      if (!confirm('Supprimer définitivement « ' + p.name + ' » ?')) return;
+      await gql('mutation($id: Int!) { deleteProduct(productId: $id) }', { id });
+      toast('Produit supprimé (deleteProduct)'); await refresh();
+    }
+    else if (a === 'new-order') { S.modal = { kind: 'order', customer: '1', product: '', qty: '1' }; S.errors = {}; render(); }
+    else if (a === 'order') { S.modal = { kind: 'order-detail', order: await api('orders/' + id) }; render(); }
+    else if (a === 'stock-edit') { S.modal = { kind: 'stock', product: '', qty: '' }; S.errors = {}; render(); }
+    else if (a === 'new-user') { S.modal = { kind: 'user', email: '', password: '', role: 'analyst' }; S.errors = {}; render(); }
+  } catch (e) { toast(e.message, true); }
+});
+document.addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (ev.target.id === 'mform') return submitModal(new FormData(ev.target));
+  if (ev.target.id === 'login') {
+    const d = new FormData(ev.target);
+    try {
+      const r = await fetch(API + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                   body: JSON.stringify({ email: d.get('email'), password: d.get('password') }) });
+      if (r.status === 429) throw new Error('429 — trop de tentatives, attendez un peu');
+      if (!r.ok) throw new Error('Email ou mot de passe incorrect (401)');
+      const t = await r.json(), claims = decodeJwt(t.access_token);
+      S.auth = { access: t.access_token, refresh: t.refresh_token, email: d.get('email'), roles: claims.roles || [] };
+      saveAuth(); S.tab = 'overview'; render(); await refresh();
+    } catch (e) { toast(e.message, true); }
+  }
+});
+document.addEventListener('keydown', async ev => {
+  if (ev.key === 'Escape' && S.modal) { S.modal = null; S.errors = {}; render(); }
+  if (ev.key === 'Enter' && ev.target.id === 'q') { S.q = ev.target.value; await refresh(); }
+});
+document.addEventListener('change', async ev => {
+  if (ev.target.id === 'cat') { S.cat = ev.target.value; await refresh(); }
+  else if (ev.target.id === 'off') { S.showOff = ev.target.checked; await refresh(); }
+  else if (ev.target.id === 'ostatus') { S.orderStatus = ev.target.value; await refresh(); }
+});
+
+/* ---------- Temps réel : l'onglet affiché est rechargé toutes les 5 s (pas pendant une saisie) ---------- */
+setInterval(() => {
+  const typing = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
+  if (!typing && S.tab !== 'catalog' && S.tab !== 'access') refresh();
+}, REFRESH_MS);
+render();
+if (S.auth) refresh();
+
+</script>
+</body>
+</html>

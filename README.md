@@ -24,7 +24,7 @@ Projet final du MS **Data & Generative AI Engineering** (EFREI) — module Data 
 
 ```mermaid
 flowchart LR
-  UI[Interface web] --> GW[Gateway Traefik<br/>JWT · 429]
+  UI[Interface web<br/>localhost:8080] --> GW[Gateway Traefik<br/>JWT · 429]
   GW --> AUTH[auth] & CAT[catalog<br/>GraphQL] & INV[inventory] & PAY[payments] & ORD[orders<br/>Saga] & ANA[analytics]
   ORD -->|réserver / payer / compenser| INV & PAY
   ORD -->|produits| CAT
@@ -75,6 +75,7 @@ docker compose stop                      # tout arrêter sans rien effacer
 
 | Outil | Adresse | Identifiants |
 |---|---|---|
+| **Interface Market** (5 onglets + Accès & rôles) | **http://localhost:8080** | comptes de démo ci-dessous |
 | **API (gateway)** | http://localhost:8080/api/v1/... | jeton JWT (voir ci-dessous) |
 | Tableau de bord Traefik | http://localhost:8090 | — |
 | Swagger de chaque service | http://localhost:8005/docs (auth), 8002 (stock), 8003 (paiement), 8004 (commandes), 8006 (analytics) | — |

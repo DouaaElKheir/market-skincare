@@ -308,6 +308,12 @@ services:
       postgres:
         condition: service_healthy
 
+  web:                    # l'interface (5 onglets + Accès & rôles), servie par la gateway : http://localhost:8080
+    image: nginx:1.27-alpine
+    container_name: market-web
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+
   catalog-init:           # importe le catalogue Kaggle (data/kaggle/product_info.csv) dans MongoDB, puis s'arrête
     build: ./db/mongo
     container_name: market-catalog-init

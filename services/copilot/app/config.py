@@ -3,7 +3,7 @@ import os
 
 # --- Le modèle de langage (API compatible OpenAI : Gemini, Mistral, Groq... il suffit de changer ces 3 variables)
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
-LLM_MODEL = os.getenv("LLM_MODEL", "gemini-2.5-flash")
+LLM_MODEL = os.getenv("LLM_MODEL", "gemini-flash-latest")
 LLM_API_KEY = os.getenv("LLM_API_KEY") or os.getenv("GEMINI_API_KEY", "")
 LLM_TIMEOUT_S = float(os.getenv("LLM_TIMEOUT_S", "30"))
 LLM_CB_FAIL_MAX = int(os.getenv("LLM_CB_FAIL_MAX", "3"))          # circuit breaker : 3 échecs d'affilée -> coupé

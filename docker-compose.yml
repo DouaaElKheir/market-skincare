@@ -316,7 +316,7 @@ services:
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}                  # vide = mode de secours (réponses sans IA)
       LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
-      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}            # autre fournisseur : changer ces 3 variables, pas le code
+      LLM_MODEL: ${LLM_MODEL:-gemini-flash-latest}            # autre fournisseur : changer ces 3 variables, pas le code
       ORDERS_URL: http://orders-service:8000
       INVENTORY_URL: http://inventory-service:8000
       ANALYTICS_URL: http://analytics-service:8000

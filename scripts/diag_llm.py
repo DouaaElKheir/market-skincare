@@ -7,7 +7,7 @@ import httpx
 key = os.environ.get("GEMINI_API_KEY", "")
 print("clé présente :", bool(key), "· longueur :", len(key))
 url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-modeles = ["gemini-flash-latest", "gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-flash-lite-latest",
+modeles = ["gemini-3.1-flash-lite", "gemini-flash-latest", "gemini-3.5-flash", "gemini-flash-lite-latest",
            "gemini-2.5-flash", "gemini-2.5-flash-lite"]
 outil = [{"type": "function", "function": {"name": "get_kpis", "description": "Chiffres du jour",
                                            "parameters": {"type": "object", "properties": {}}}}]

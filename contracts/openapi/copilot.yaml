@@ -1,0 +1,68 @@
+openapi: 3.0.3
+info:
+  title: Market — Service Copilote (assistant IA du back-office)
+  version: 1.0.0
+  description: |
+    Répond en français à des questions sur les alertes, les commandes, les stocks, les ruptures prévues
+    et la santé des services. LECTURE SEULE : aucun outil ne modifie quoi que ce soit.
+    Les outils appellent les autres services avec le jeton de l'utilisateur : ses droits s'appliquent (401/403).
+    Si le modèle de langage est indisponible (quota, panne), la réponse est produite en mode de secours, sans IA.
+servers:
+  - url: http://localhost:8007
+security:
+  - bearerAuth: []
+paths:
+  /v1/copilot/chat:
+    post:
+      summary: Poser une question au Copilote (rôles admin, analyst, logistics)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChatRequest" }
+      responses:
+        "200": { description: Réponse, content: { application/json: { schema: { $ref: "#/components/schemas/ChatResponse" } } } }
+        "401": { description: Non identifié }
+        "403": { description: Rôle insuffisant }
+        "422": { description: Question vide ou trop longue (500 caractères maximum) }
+        "429": { description: Trop de questions (10 par minute et par utilisateur) }
+  /v1/copilot/status:
+    get:
+      summary: État du Copilote (modèle, disjoncteur, outils permis à l'utilisateur) ; ne montre jamais la clé
+      responses:
+        "200": { description: OK }
+        "401": { description: Non identifié }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    ChatRequest:
+      type: object
+      required: [question]
+      properties:
+        question: { type: string, minLength: 2, maxLength: 500 }
+        history:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            required: [role, content]
+            properties:
+              role: { type: string, enum: [user, assistant] }
+              content: { type: string, maxLength: 1500 }
+    ChatResponse:
+      type: object
+      properties:
+        answer: { type: string }
+        mode:   { type: string, enum: [llm, secours] }
+        model:  { type: string, nullable: true }
+        notice: { type: string, nullable: true, description: "Présent en mode de secours : explique pourquoi l'IA n'a pas répondu" }
+        tools:
+          type: array
+          description: Les outils lus pour répondre (transparence)
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              args: { type: object }
+              ok:   { type: boolean }

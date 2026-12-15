@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false          # si un service échoue, on voit quand même le résultat des autres
       matrix:
-        service: [catalog, inventory, payments, orders, auth, analytics]
+        service: [catalog, inventory, payments, orders, auth, analytics, copilot]
     services:
       postgres:                 # une base PostgreSQL 16 neuve pour ce job
         image: postgres:16

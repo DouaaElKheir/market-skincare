@@ -48,6 +48,12 @@ http:
       middlewares: [rate-limit, jwt-check, strip-api]
       service: analytics
 
+    copilot:
+      rule: "PathPrefix(`/api/v1/copilot`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt-check, strip-api]
+      service: copilot
+
     # Prometheus pour l'onglet Observabilité de l'interface : /prom/api/v1/query -> prometheus:9090/api/v1/query
     # Même adresse que l'interface (pas de CORS) et jeton exigé comme pour les API.
     prometheus:
@@ -112,3 +118,6 @@ http:
     analytics:
       loadBalancer:
         servers: [ { url: "http://analytics-service:8000" } ]
+    copilot:
+      loadBalancer:
+        servers: [ { url: "http://copilot-service:8000" } ]

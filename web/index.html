@@ -102,6 +102,17 @@
   .prod .c { font-size: 12px; color: var(--mut); }
   .prod .pr { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
 
+  .chat { min-height: 280px; max-height: calc(100vh - 330px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 12px; }
+  .cm { max-width: 78%; padding: 10px 14px; border-radius: 14px; line-height: 1.5; font-size: 14px; overflow-wrap: anywhere; }
+  .cm.me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+  .cm.ai { align-self: flex-start; background: #FBF1F1; border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .cm p { margin: 0 0 6px; } .cm p:last-child { margin: 0; }
+  .cm ul.cl { margin: 4px 0 6px; padding-left: 18px; }
+  .ct { margin-top: 8px; font-size: 11px; color: var(--mut); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .cbar { display: flex; gap: 8px; margin-top: 8px; }
+  .cbar input { flex: 1; min-width: 0; border: 1px solid #DCC8CB; border-radius: 8px; padding: 10px 12px; background: #fff; }
+  .dots { color: var(--mut); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
   .note { font-size: 12px; color: var(--mut); background: #FDF0EE; border: 1px solid #F3C9C4; border-radius: 8px; padding: 8px 12px; }
   .toast { position: fixed; right: 16px; bottom: 16px; background: #2E1820; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 13px; max-width: calc(100vw - 32px); box-shadow: 0 8px 24px rgba(0,0,0,.25); z-index: 30; }
   .toast.err { background: #991B1B; }
@@ -164,10 +175,10 @@ const REFRESH_MS = 5000;                                 // rafraîchissement de
 
 /* ---------- Rôles : quels onglets afficher (les API vérifient de leur côté : 403 sinon) ---------- */
 const ROLE_TABS = {
-  admin:           ['overview','orders','catalog','logistics','observability','access'],
+  admin:           ['overview','orders','catalog','logistics','observability','copilot','access'],
   catalog_manager: ['overview','catalog'],
-  analyst:         ['overview','orders','catalog','logistics','observability'],
-  logistics:       ['overview','orders','catalog','logistics']
+  analyst:         ['overview','orders','catalog','logistics','observability','copilot'],
+  logistics:       ['overview','orders','catalog','logistics','copilot']
 };
 const TABS = [
   { id: 'overview',      label: "Vue d'ensemble",  title: "Vue d'ensemble — temps réel",  sub: 'Mis à jour en continu' },
@@ -175,6 +186,7 @@ const TABS = [
   { id: 'catalog',       label: 'Catalogue',       title: 'Catalogue produits',           sub: 'Store documentaire — MongoDB · CRUD via GraphQL' },
   { id: 'logistics',     label: 'Logistique',      title: 'Logistique & stocks',          sub: 'Ingestion continue — Kafka vers le Lakehouse' },
   { id: 'observability', label: 'Observabilité',   title: 'Observabilité plateforme',     sub: 'Microservices, API & streaming' },
+  { id: 'copilot',       label: 'Copilote',        title: 'Copilote GlowCart',            sub: 'Assistant IA — il lit vos données avec vos propres droits' },
   { id: 'access',        label: 'Accès & rôles',   title: 'Accès & rôles',                sub: 'Bonus — service Auth (schéma PostgreSQL auth)' }
 ];
 const STATUS = {
@@ -192,7 +204,8 @@ const S = {
   q: '', cat: '', showOff: false, orderStatus: '',
   data: {},                         // dernières réponses des API, par clé
   err: {},                          // erreur par bloc (ex. 403, service arrêté)
-  names: {}                         // cache nom de produit (GraphQL)
+  names: {},                        // cache nom de produit (GraphQL)
+  chat: { msgs: [], busy: false }   // conversation du Copilote (non rafraîchie automatiquement)
 };
 try { S.auth = JSON.parse(sessionStorage.getItem('market-auth')); } catch (e) { S.auth = null; }
 const saveAuth = () => { try { S.auth ? sessionStorage.setItem('market-auth', JSON.stringify(S.auth)) : sessionStorage.removeItem('market-auth'); } catch (e) {} };
@@ -216,7 +229,7 @@ function decodeJwt(t) {
 /* ---------- Appels réseau ---------- */
 function serviceName(path) {
   const m = { dashboard: 'Analytics', alerts: 'Analytics', orders: 'Commandes', graphql: 'Catalogue', inventory: 'Stock',
-              warehouses: 'Stock', admin: 'Auth', auth: 'Auth', payments: 'Paiement', prom: 'Prometheus' };
+              warehouses: 'Stock', copilot: 'Copilote', admin: 'Auth', auth: 'Auth', payments: 'Paiement', prom: 'Prometheus' };
   const k = Object.keys(m).find(k => path.includes(k));
   return k ? m[k] : '';
 }
@@ -328,6 +341,9 @@ const LOADERS = {
       load('lakeAge', () => prom('time() - lake_last_success_timestamp_seconds')),
       load('firing', () => prom('ALERTS{alertstate="firing"}'))
     ]);
+  },
+  async copilot() {
+    await load('copilot', () => api('copilot/status'));
   },
   async access() {
     await load('users', () => api('admin/users'));
@@ -508,13 +524,63 @@ function viewObs() {
 function viewAccess() {
   const ru = (S.data.users || []).map(u => `<tr><td class="mono">${esc(u.email)}</td><td>${u.roles.map(x => `<span class="pill p-info">${esc(x)}</span>`).join(' ')}</td><td>${u.is_active ? '<span class="pill p-ok">actif</span>' : '<span class="pill p-grey">inactif</span>'}</td></tr>`).join('');
   // Matrice = celle appliquée par les services (require_role dans chaque routeur)
-  const feats = [['Lire le catalogue','1111'],['Créer / modifier / supprimer un produit','1100'],['Lire les commandes','1011'],['Créer une commande','1000'],['Lire les entrepôts','1011'],['Modifier le stock','1001'],['Changer le statut de livraison','1001'],['Gérer utilisateurs et rôles','1000']];
+  const feats = [['Lire le catalogue','1111'],['Créer / modifier / supprimer un produit','1100'],['Lire les commandes','1011'],['Créer une commande','1000'],['Lire les entrepôts','1011'],['Modifier le stock','1001'],['Changer le statut de livraison','1001'],['Interroger le Copilote IA','1011'],['Gérer utilisateurs et rôles','1000']];
   const m = feats.map(([n, v]) => `<tr><td>${n}</td>${[...v].map(c => `<td style="text-align:center">${c === '1' ? '<span class="pill p-ok">oui</span>' : '<span style="color:#9CA3AF">—</span>'}</td>`).join('')}</tr>`).join('');
   return `<div class="grid two" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)">
     <div class="card"><h2>Matrice des droits</h2><div class="scroll"><table class="tbl"><thead><tr><th>Action</th><th>admin</th><th>catalog_<wbr>manager</th><th>analyst</th><th>logistics</th></tr></thead><tbody>${m}</tbody></table></div>
     <p class="sub">Le rôle <span class="mono">service_account</span> est un jeton court entre services, pas un compte de connexion.</p></div>
     <div class="card" style="align-self:start"><h2>Utilisateurs (auth.users)</h2>${errBox('users')}<div class="scroll"><table class="tbl"><thead><tr><th>Email</th><th>Rôles</th><th>État</th></tr></thead><tbody>${ru}</tbody></table></div>
       <div class="row" style="margin-top:10px"><button class="btn" data-act="new-user">+ Nouvel utilisateur</button></div></div></div>`;
+}
+
+/* ---------- Copilote : un assistant IA en lecture seule (service copilot) ---------- */
+const SUGGESTIONS = [
+  'Quels produits vont être en rupture cette semaine ?',
+  'Y a-t-il des alertes importantes en ce moment ?',
+  "Comment vont les services de la plateforme ?",
+  "Fais-moi le point sur les ventes d'aujourd'hui"
+];
+function mdLite(t) {                                        // gras, listes et retours à la ligne ; tout est échappé d'abord
+  const lines = esc(t).split('\n'); let out = '', open = false;
+  for (const l of lines) {
+    const li = l.match(/^\s*[-*•]\s+(.*)$/);
+    if (li) { if (!open) { out += '<ul class="cl">'; open = true; } out += '<li>' + li[1] + '</li>'; }
+    else { if (open) { out += '</ul>'; open = false; } out += l.trim() ? '<p>' + l + '</p>' : ''; }
+  }
+  return (out + (open ? '</ul>' : '')).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+}
+function viewCopilot() {
+  const st = S.data.copilot, c = S.chat;
+  const bubbles = c.msgs.map(m => m.role === 'user'
+    ? `<div class="cm me">${esc(m.content)}</div>`
+    : `<div class="cm ai">${mdLite(m.content)}${m.notice ? `<div class="note" style="margin-top:8px">${esc(m.notice)}</div>` : ''}${
+        (m.tools || []).length ? `<div class="ct">Outils lus : ${m.tools.map(t => `<span class="pill ${t.ok ? 'p-ok' : 'p-warn'}">${esc(t.name)}${t.ok ? '' : ' ✕'}</span>`).join(' ')}</div>` : ''}</div>`).join('');
+  const empty = c.msgs.length ? '' : `<p class="sub" style="margin:0 0 10px">Posez une question sur les stocks, les commandes, les alertes ou la santé de la plateforme.</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px">${SUGGESTIONS.map(q => `<button class="btn sm" data-act="ask" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
+  const status = st ? (st.provider_configured
+      ? `Modèle : <span class="mono">${esc(st.model)}</span> · disjoncteur : ${esc(st.circuit)}`
+      : 'Aucune clé de modèle configurée : le Copilote répond en mode de secours (sans IA).') : '';
+  return `<div class="card copilot">${errBox('copilot')}
+    <div class="chat" id="chat">${bubbles}${c.busy ? '<div class="cm ai"><span class="dots">Le Copilote réfléchit…</span></div>' : ''}${empty}</div>
+    <form id="cform" class="cbar" autocomplete="off"><input id="cq" name="q" maxlength="500" placeholder="Ex. : quels produits risquent la rupture ?" aria-label="Votre question" ${c.busy ? 'disabled' : ''}>
+      <button class="btn pri" type="submit" ${c.busy ? 'disabled' : ''}>Envoyer</button>
+      <button class="btn" type="button" data-act="chat-reset" ${c.msgs.length ? '' : 'disabled'}>Effacer</button></form>
+    <p class="sub" style="margin:8px 0 0">${status}${status ? ' · ' : ''}Lecture seule · utilise <b>vos</b> droits · seuls des chiffres agrégés sont envoyés au modèle.</p></div>`;
+}
+async function askCopilot(q) {
+  q = (q || '').trim(); const c = S.chat;
+  if (q.length < 2 || c.busy) return;
+  const history = c.msgs.map(m => ({ role: m.role, content: m.content })).slice(-6);
+  c.msgs.push({ role: 'user', content: q }); c.busy = true; render(); afterCopilot();
+  try {
+    const r = await api('copilot/chat', { method: 'POST', body: JSON.stringify({ question: q, history }) });
+    c.msgs.push({ role: 'assistant', content: r.answer, tools: r.tools, notice: r.notice });
+  } catch (e) { c.msgs.push({ role: 'assistant', content: '⚠ ' + e.message, tools: [] }); }
+  c.busy = false; if (S.tab === 'copilot') { render(); afterCopilot(true); }
+}
+function afterCopilot(focus) {
+  const box = $('#chat'); if (box) box.scrollTop = box.scrollHeight;
+  if (focus) { const i = $('#cq'); if (i) i.focus(); }
 }
 
 /* ---------- Fenêtres (formulaires) ---------- */
@@ -616,7 +682,7 @@ function render() {
   if (!allowed.includes(S.tab)) S.tab = allowed[0] || 'overview';
   const t = TABS.find(x => x.id === S.tab);
   const nav = TABS.map(n => { const ok = allowed.includes(n.id); return `<button class="${n.id === S.tab ? 'on' : ''}" data-act="tab" data-id="${n.id}" ${ok ? '' : 'disabled aria-disabled="true" style="opacity:.45;cursor:not-allowed"'}>${n.label}${ok ? '' : '<span class="lock">403</span>'}</button>`; }).join('');
-  const body = { overview: viewOverview, orders: viewOrders, catalog: viewCatalog, logistics: viewLogistics, observability: viewObs, access: viewAccess }[S.tab]();
+  const body = { overview: viewOverview, orders: viewOrders, catalog: viewCatalog, logistics: viewLogistics, observability: viewObs, copilot: viewCopilot, access: viewAccess }[S.tab]();
   const fresh = S.data.summary?.freshness_seconds;
   const live = fresh == null ? '<span class="live" style="color:var(--mut)"><i style="background:var(--mut)"></i>En attente de données</span>'
     : fresh < 60 ? '<span class="live"><i></i>En direct</span>'
@@ -635,8 +701,10 @@ document.addEventListener('click', async ev => {
   if (a === 'close-bg' && ev.target !== b) return;
   try {
     if (a === 'logout') logout();
-    else if (a === 'tab') { S.tab = b.dataset.id; render(); await refresh(); }
+    else if (a === 'tab') { S.tab = b.dataset.id; render(); await refresh(); if (S.tab === 'copilot') afterCopilot(true); }
     else if (a === 'kpi') { S.kpi = b.dataset.id; render(); }
+    else if (a === 'ask') askCopilot(b.dataset.q);
+    else if (a === 'chat-reset') { S.chat = { msgs: [], busy: false }; render(); }
     else if (a === 'close' || a === 'close-bg') { S.modal = null; S.errors = {}; render(); }
     else if (a === 'new') { S.modal = { kind: 'product', name: '', brand: '', category: S.cat, price: '', stock: '20' }; S.errors = {}; render(); $('#f-name').focus(); }
     else if (a === 'edit') {
@@ -667,6 +735,7 @@ document.addEventListener('click', async ev => {
 document.addEventListener('submit', async ev => {
   ev.preventDefault();
   if (ev.target.id === 'mform') return submitModal(new FormData(ev.target));
+  if (ev.target.id === 'cform') return askCopilot(new FormData(ev.target).get('q'));
   if (ev.target.id === 'login') {
     const d = new FormData(ev.target);
     try {
@@ -693,7 +762,7 @@ document.addEventListener('change', async ev => {
 /* ---------- Temps réel : l'onglet affiché est rechargé toutes les 5 s (pas pendant une saisie) ---------- */
 setInterval(() => {
   const typing = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
-  if (!typing && S.tab !== 'catalog' && S.tab !== 'access') refresh();
+  if (!typing && !['catalog', 'access', 'copilot'].includes(S.tab)) refresh();
 }, REFRESH_MS);
 render();
 if (S.auth) refresh();

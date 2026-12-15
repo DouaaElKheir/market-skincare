@@ -310,6 +310,27 @@ services:
       postgres:
         condition: service_healthy
 
+  copilot-service:        # le Copilote IA du back-office : interroge les autres services avec le jeton de l'utilisateur
+    build: ./services/copilot
+    container_name: market-copilot
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}                  # vide = mode de secours (réponses sans IA)
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}            # autre fournisseur : changer ces 3 variables, pas le code
+      ORDERS_URL: http://orders-service:8000
+      INVENTORY_URL: http://inventory-service:8000
+      ANALYTICS_URL: http://analytics-service:8000
+      CATALOG_URL: http://catalog-service:8000
+      PROMETHEUS_URL: http://prometheus:9090
+      JWT_SECRET: ${JWT_SECRET}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    ports:
+      - "8007:8000"
+    depends_on:
+      - orders-service
+      - inventory-service
+      - analytics-service
+
   web:                    # l'interface (5 onglets + Accès & rôles), servie par la gateway : http://localhost:8080
     image: nginx:1.27-alpine
     container_name: market-web

@@ -18,6 +18,7 @@ scrape_configs:
       - { targets: ["payments-service:8000"],  labels: { service: payments } }
       - { targets: ["orders-service:8000"],    labels: { service: orders } }
       - { targets: ["analytics-service:8000"], labels: { service: analytics } }
+      - { targets: ["copilot-service:8000"],   labels: { service: copilot } }
 
   - job_name: streaming        # le job Spark : messages/s, retard (lag), durée des micro-lots
     static_configs:

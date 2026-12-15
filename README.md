@@ -78,7 +78,7 @@ docker compose stop                      # tout arrêter sans rien effacer
 | **Interface Market** (5 onglets + Accès & rôles) | **http://localhost:8080** | comptes de démo ci-dessous |
 | **API (gateway)** | http://localhost:8080/api/v1/... | jeton JWT (voir ci-dessous) |
 | Tableau de bord Traefik | http://localhost:8090 | — |
-| Swagger de chaque service | http://localhost:8005/docs (auth), 8002 (stock), 8003 (paiement), 8004 (commandes), 8006 (analytics) | — |
+| Swagger de chaque service | http://localhost:8005/docs (auth), 8002 (stock), 8003 (paiement), 8004 (commandes), 8006 (analytics), 8007 (copilote) | — |
 | GraphiQL (catalogue) | http://localhost:8001/v1/graphql | — |
 | **Grafana** | http://localhost:3000 | admin / `GRAFANA_ADMIN_PASSWORD` |
 | Prometheus | http://localhost:9090 | — |
@@ -119,7 +119,7 @@ curl -s http://localhost:8080/api/v1/warehouses -H "Authorization: Bearer $TOKEN
 
 ```
 contracts/      contrats écrits AVANT le code : OpenAPI (REST), GraphQL, JSON Schema des événements
-services/       auth, catalog, inventory, payments, orders (Saga), analytics — FastAPI, un dossier par service
+services/       auth, catalog, inventory, payments, orders (Saga), analytics, copilot (IA) — FastAPI, un dossier par service
 gateway/        configuration Traefik (routes, ForwardAuth JWT, limitation de débit)
 db/             scripts PostgreSQL (rôles, schéma, seed, analytics, lac), import MongoDB, tests de performance
 simulator/      générateur d'événements (clics, paniers abandonnés, événements en retard)
@@ -142,6 +142,7 @@ scripts/        démos, démarrage partiel, initialisation de la base du CI
 | [ADR-005](docs/adr/ADR-005-securite.md) | Authentification, rôles et sécurité |
 | [ADR-006](docs/adr/ADR-006-temps-reel.md) | Kafka et Spark Structured Streaming |
 | [ADR-007](docs/adr/ADR-007-observabilite.md) | Métriques, traces, journaux et alertes |
+| [ADR-008](docs/adr/ADR-008-copilote-ia.md) | Bonus : Copilote IA (Gemini, outils en lecture seule, mode de secours) |
 
 ## Tests et CI
 

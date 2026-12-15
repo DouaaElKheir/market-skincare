@@ -225,3 +225,64 @@ def test_parse_conserve_extra_content():
                  "extra_content": {"google": {"thought_signature": "zz"}}}]}}]}
     out = OpenAICompatLLM(api_key="k")._parse(R().json())
     assert out["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "zz"
+
+
+# ------------------------------------------------------------------ propositions d'action (validées par l'humain)
+STOCK_104 = {"product_id": 104, "warehouse_id": 1, "quantity": 2, "reserved": 2, "available": 0, "reorder_level": 10, "low_stock": True}
+
+
+def test_propose_restock_ne_modifie_rien_et_calcule_une_quantite(monkeypatch):
+    appels = []
+
+    def fake_get(base, path, ctx, params=None):
+        appels.append(path)
+        return STOCK_104
+    monkeypatch.setattr(tools, "_get", fake_get)
+    monkeypatch.setattr(tools, "_names", lambda ids, ctx: {104: "Vitamin C Serum"})
+    out = tools.run_tool("propose_restock", {"product_id": 104}, tools.Ctx("t", "u", ["logistics"]))
+    p = out["proposition"]
+    assert appels == ["/v1/inventory/104"]                       # une seule LECTURE, aucune écriture
+    assert p["ajout"] == 30 and p["nouveau_stock"] == 32         # 3 x seuil - disponible
+    out = tools.run_tool("propose_restock", {"product_id": 104, "quantity": 5000}, tools.Ctx("t", "u", ["admin"]))
+    assert out["proposition"]["ajout"] == 1000                   # plafonné
+
+
+def test_les_propositions_remontent_dans_la_reponse(headers, use_llm, monkeypatch):
+    monkeypatch.setattr(tools, "_get", lambda *a, **k: STOCK_104)
+    monkeypatch.setattr(tools, "_names", lambda ids, ctx: {104: "Vitamin C Serum"})
+
+    class ProposeLLM(ScriptedLLM):
+        def chat(self, messages, tools_schema=None):
+            self.seen.append((messages, tools_schema))
+            if messages[-1]["role"] != "tool":
+                return {"content": None, "tool_calls": [{"id": "c1", "name": "propose_restock",
+                                                         "arguments": {"product_id": 104, "quantity": 50}}]}
+            return {"content": "Je vous propose d'ajouter 50 unités.", "tool_calls": []}
+    use_llm(ProposeLLM())
+    body = client.post("/v1/copilot/chat", json={"question": "réapprovisionne le 104 de 50"}, headers=headers(["logistics"])).json()
+    assert body["actions"] == [{"type": "restock", "product_id": 104, "produit": "Vitamin C Serum", "stock_actuel": 2,
+                                "disponible": 0, "seuil": 10, "ajout": 50, "nouveau_stock": 52}]
+
+
+def test_le_mode_de_secours_prepare_aussi_des_propositions(headers, use_llm, monkeypatch):
+    def fake_get(base, path, ctx, params=None):
+        return [STOCK_104] if path.endswith("low-stock") else STOCK_104
+    monkeypatch.setattr(tools, "_get", fake_get)
+    monkeypatch.setattr(tools, "_names", lambda ids, ctx: {int(i): "Vitamin C Serum" for i in ids})
+    use_llm(DownLLM())
+    body = client.post("/v1/copilot/chat", json={"question": "que dois-je réapprovisionner ?"}, headers=headers()).json()
+    assert body["mode"] == "secours" and body["actions"][0]["product_id"] == 104
+
+
+def test_sante_signale_disjoncteurs_et_chaos(monkeypatch):
+    def fake_prom(q):
+        if q == "service_healthy":
+            return [{"metric": {"service": "inventory"}, "value": [0, "0"]}]
+        if q.startswith("circuit_breaker_state"):
+            return [{"metric": {"target": "inventory"}, "value": [0, "2"]}]
+        if q.startswith("chaos_active"):
+            return [{"metric": {"service": "inventory", "mode": "errors"}, "value": [0, "1"]}]
+        return []
+    monkeypatch.setattr(tools, "_prom", fake_prom)
+    out = tools.run_tool("get_service_health", {}, tools.Ctx("t", "u", ["admin"]))
+    assert out["disjoncteurs_ouverts"] == ["inventory"] and out["pannes_simulees_mode_chaos"] == ["inventory (errors)"]

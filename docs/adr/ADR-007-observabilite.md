@@ -19,6 +19,8 @@ Avec une dizaine de services, une requête lente ou une panne peut venir de n'im
 - Traces : propagation de l'en-tête `traceparent` entre services ; une commande = une trace sur 4 services. Les journaux contiennent le trace_id pour passer d'un log à sa trace.
 - Alertes : service injoignable ou dégradé, circuit ouvert, taux d'erreurs serveur > 1 %, p95 > 500 ms, streaming arrêté, lag > 1 000, données temps réel > 60 s, pipeline du lac en retard, qualité < 95 %, entrepôt > 90 %.
 
+- **Mode chaos** (bonus) : un admin peut simuler une panne du service Stock depuis l'onglet Observabilité (`POST /v1/inventory/chaos` : lenteur de 3 s ou erreurs 503, arrêt automatique après 2 minutes au plus). On voit alors le disjoncteur du service Commandes s'ouvrir, les alertes `ServiceDegrade` / `CircuitOuvert` se déclencher, et la métrique `chaos_active` indique que la panne est simulée.
+
 ## Conséquences
 - ✅ Une panne se voit en moins d'une minute (démo : arrêt du service Stock → DÉGRADÉ, circuit OUVERT, alerte).
 - ✅ Configuration (tableaux de bord, alertes) dans Git : reproductible en une commande.

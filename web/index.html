@@ -109,6 +109,8 @@
   .cm p { margin: 0 0 6px; } .cm p:last-child { margin: 0; }
   .cm ul.cl { margin: 4px 0 6px; padding-left: 18px; }
   .ct { margin-top: 8px; font-size: 11px; color: var(--mut); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .act { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--rose); border-radius: 10px; background: #fff; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .act .grow { flex: 1; min-width: 200px; }
   .cbar { display: flex; gap: 8px; margin-top: 8px; }
   .cbar input { flex: 1; min-width: 0; border: 1px solid #DCC8CB; border-radius: 8px; padding: 10px 12px; background: #fff; }
   .dots { color: var(--mut); animation: pulse 1.2s ease-in-out infinite; }
@@ -339,7 +341,8 @@ const LOADERS = {
       load('fresh', () => prom('dashboard_data_freshness_seconds')),
       load('gw', () => prom('sum by (code) (rate(traefik_entrypoint_requests_total[5m]))')),
       load('lakeAge', () => prom('time() - lake_last_success_timestamp_seconds')),
-      load('firing', () => prom('ALERTS{alertstate="firing"}'))
+      load('firing', () => prom('ALERTS{alertstate="firing"}')),
+      load('chaos', () => api('inventory/chaos'))
     ]);
   },
   async copilot() {
@@ -489,6 +492,19 @@ function viewLogistics() {
     </div>`;
 }
 
+function chaosCard() {                                     // bonus : provoquer une panne pour montrer la résilience
+  const ch = S.data.chaos;
+  const state = ch?.active
+    ? `<div class="note" style="background:#FEE2E2;border-color:#F3B8B8;color:var(--bad)">⚠ Panne simulée en cours : <b>${ch.mode === 'latency' ? `lenteur (${ch.latency_s} s par requête)` : 'erreurs 503'}</b> · fin dans ${ch.remaining_s} s · lancée par ${esc(ch.by)}</div>`
+    : '<p class="sub" style="margin:0">Aucune panne simulée.</p>';
+  const btns = has('admin') ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn" data-act="chaos" data-mode="latency">Lenteur (3 s)</button>
+      <button class="btn dng" data-act="chaos" data-mode="errors">Pannes 503</button>
+      <button class="btn" data-act="chaos" data-mode="off" ${ch?.active ? '' : 'disabled'}>Arrêter</button></div>` : '';
+  return `<div class="card"><h2>Mode chaos — tester la résilience</h2>${errBox('chaos')}
+    <p class="sub" style="margin-top:0">Simule une panne du <b>service Stock</b> pendant 2 minutes (arrêt automatique).</p>${state}${btns}
+    <p class="sub" style="margin-bottom:0">À observer : passez 3 commandes (onglet Commandes) → disjoncteur <span class="mono">inventory</span> OUVERT, alertes ci-dessus, puis demandez au Copilote « Pourquoi les commandes échouent ? ».</p></div>`;
+}
 function viewObs() {
   const by = (key, label = 'service') => Object.fromEntries((S.data[key] || []).map(x => [x.metric[label], x.value]));
   const up = Object.fromEntries((S.data.up || []).filter(x => x.metric.job === 'services').map(x => [x.metric.service, x.value]));
@@ -518,13 +534,15 @@ function viewObs() {
       <div class="scroll"><table class="tbl"><thead><tr><th>Service / pipeline</th><th>Latence p95</th><th>Erreurs / débit</th><th>Statut</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="sub">Disjoncteurs du service Commandes : ${cb || '—'}</p>
       <p class="sub">Détail : <a href="http://localhost:3000" target="_blank" rel="noopener">Grafana</a> · <a href="http://localhost:16686" target="_blank" rel="noopener">Jaeger (traces)</a></p></div>
-    <div class="card" style="align-self:start"><h2>Alertes en cours</h2>${errBox('firing')}<div class="list">${firing || '<p class="sub">Aucune alerte en cours ✅</p>'}</div></div></div>`;
+    <div style="display:grid;gap:16px;align-self:start">
+      <div class="card"><h2>Alertes en cours</h2>${errBox('firing')}<div class="list">${firing || '<p class="sub">Aucune alerte en cours ✅</p>'}</div></div>
+      ${chaosCard()}</div></div>`;
 }
 
 function viewAccess() {
   const ru = (S.data.users || []).map(u => `<tr><td class="mono">${esc(u.email)}</td><td>${u.roles.map(x => `<span class="pill p-info">${esc(x)}</span>`).join(' ')}</td><td>${u.is_active ? '<span class="pill p-ok">actif</span>' : '<span class="pill p-grey">inactif</span>'}</td></tr>`).join('');
   // Matrice = celle appliquée par les services (require_role dans chaque routeur)
-  const feats = [['Lire le catalogue','1111'],['Créer / modifier / supprimer un produit','1100'],['Lire les commandes','1011'],['Créer une commande','1000'],['Lire les entrepôts','1011'],['Modifier le stock','1001'],['Changer le statut de livraison','1001'],['Interroger le Copilote IA','1011'],['Gérer utilisateurs et rôles','1000']];
+  const feats = [['Lire le catalogue','1111'],['Créer / modifier / supprimer un produit','1100'],['Lire les commandes','1011'],['Créer une commande','1000'],['Lire les entrepôts','1011'],['Modifier le stock','1001'],['Changer le statut de livraison','1001'],['Interroger le Copilote IA','1011'],['Déclencher le mode chaos','1000'],['Gérer utilisateurs et rôles','1000']];
   const m = feats.map(([n, v]) => `<tr><td>${n}</td>${[...v].map(c => `<td style="text-align:center">${c === '1' ? '<span class="pill p-ok">oui</span>' : '<span style="color:#9CA3AF">—</span>'}</td>`).join('')}</tr>`).join('');
   return `<div class="grid two" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)">
     <div class="card"><h2>Matrice des droits</h2><div class="scroll"><table class="tbl"><thead><tr><th>Action</th><th>admin</th><th>catalog_<wbr>manager</th><th>analyst</th><th>logistics</th></tr></thead><tbody>${m}</tbody></table></div>
@@ -549,11 +567,24 @@ function mdLite(t) {                                        // gras, listes et r
   }
   return (out + (open ? '</ul>' : '')).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 }
+function actionsHtml(m, i) {                               // propositions : rien n'est fait sans le clic de l'utilisateur
+  const can = has('admin', 'logistics');
+  return (m.actions || []).map((a, j) => {
+    const what = `Réapprovisionner <b>${esc(a.produit)}</b> : +${NUM(a.ajout)} unités (stock ${NUM(a.stock_actuel)} → ${NUM(a.nouveau_stock)})`;
+    const tail = a.status === 'done' ? `<span class="pill p-ok">✓ Fait : ${esc(a.result)}</span>`
+      : a.status === 'ignored' ? '<span class="pill p-grey">Ignorée</span>'
+      : a.status === 'busy' ? '<span class="sub">Mise à jour…</span>'
+      : can ? `<button class="btn sm pri" data-act="restock-ok" data-mi="${i}" data-ai="${j}">Confirmer</button><button class="btn sm" data-act="restock-no" data-mi="${i}" data-ai="${j}">Ignorer</button>`
+      : '<span class="sub">Votre rôle ne permet pas de valider : à transmettre à la logistique.</span>';
+    return `<div class="act"><span class="grow">↻ ${what}</span>${tail}</div>`;
+  }).join('');
+}
 function viewCopilot() {
   const st = S.data.copilot, c = S.chat;
-  const bubbles = c.msgs.map(m => m.role === 'user'
+  const bubbles = c.msgs.map((m, i) => m.role === 'user'
     ? `<div class="cm me">${esc(m.content)}</div>`
     : `<div class="cm ai">${mdLite(m.content)}${m.notice ? `<div class="note" style="margin-top:8px">${esc(m.notice)}</div>` : ''}${
+        actionsHtml(m, i)}${
         (m.tools || []).length ? `<div class="ct">Outils lus : ${m.tools.map(t => `<span class="pill ${t.ok ? 'p-ok' : 'p-warn'}">${esc(t.name)}${t.ok ? '' : ' ✕'}</span>`).join(' ')}</div>` : ''}</div>`).join('');
   const empty = c.msgs.length ? '' : `<p class="sub" style="margin:0 0 10px">Posez une question sur les stocks, les commandes, les alertes ou la santé de la plateforme.</p>
     <div class="row" style="flex-wrap:wrap;gap:8px">${SUGGESTIONS.map(q => `<button class="btn sm" data-act="ask" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
@@ -574,7 +605,7 @@ async function askCopilot(q) {
   c.msgs.push({ role: 'user', content: q }); c.busy = true; render(); afterCopilot();
   try {
     const r = await api('copilot/chat', { method: 'POST', body: JSON.stringify({ question: q, history }) });
-    c.msgs.push({ role: 'assistant', content: r.answer, tools: r.tools, notice: r.notice });
+    c.msgs.push({ role: 'assistant', content: r.answer, tools: r.tools, notice: r.notice, actions: r.actions || [] });
   } catch (e) { c.msgs.push({ role: 'assistant', content: '⚠ ' + e.message, tools: [] }); }
   c.busy = false; if (S.tab === 'copilot') { render(); afterCopilot(true); }
 }
@@ -704,6 +735,25 @@ document.addEventListener('click', async ev => {
     else if (a === 'tab') { S.tab = b.dataset.id; render(); await refresh(); if (S.tab === 'copilot') afterCopilot(true); }
     else if (a === 'kpi') { S.kpi = b.dataset.id; render(); }
     else if (a === 'ask') askCopilot(b.dataset.q);
+    else if (a === 'restock-no') { S.chat.msgs[+b.dataset.mi].actions[+b.dataset.ai].status = 'ignored'; render(); afterCopilot(); }
+    else if (a === 'restock-ok') {
+      // Exécuté par l'INTERFACE avec le jeton de l'utilisateur : le service Stock vérifie son rôle (admin / logistics)
+      const act = S.chat.msgs[+b.dataset.mi].actions[+b.dataset.ai];
+      act.status = 'busy'; render(); afterCopilot();
+      try {
+        const cur = await api('inventory/' + act.product_id);           // relu au moment du clic : le stock a pu bouger
+        const r = await api('inventory/' + act.product_id, { method: 'PUT', body: JSON.stringify({ quantity: cur.quantity + act.ajout }) });
+        act.status = 'done'; act.result = `${NUM(cur.quantity)} → ${NUM(r.quantity)}`;
+        toast(`Stock de ${act.produit} : ${act.result}`);
+      } catch (e) { act.status = null; render(); afterCopilot(); throw e; }
+      render(); afterCopilot();
+    }
+    else if (a === 'chaos') {
+      const m = b.dataset.mode;
+      if (m !== 'off' && !confirm(m === 'errors' ? 'Simuler des pannes 503 du service Stock pendant 2 minutes ?' : 'Ralentir le service Stock (3 s par requête) pendant 2 minutes ?')) return;
+      S.data.chaos = await api('inventory/chaos', { method: 'POST', body: JSON.stringify({ mode: m, duration_s: 120 }) });
+      toast(m === 'off' ? 'Mode chaos arrêté' : 'Panne simulée lancée pour 2 minutes'); render();
+    }
     else if (a === 'chat-reset') { S.chat = { msgs: [], busy: false }; render(); }
     else if (a === 'close' || a === 'close-bg') { S.modal = null; S.errors = {}; render(); }
     else if (a === 'new') { S.modal = { kind: 'product', name: '', brand: '', category: S.cat, price: '', stock: '20' }; S.errors = {}; render(); $('#f-name').focus(); }

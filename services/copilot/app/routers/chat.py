@@ -40,11 +40,23 @@ class ToolUse(BaseModel):
     ok: bool
 
 
+class Proposal(BaseModel):
+    type: str                        # restock
+    product_id: int
+    produit: str
+    stock_actuel: int
+    disponible: int
+    seuil: int
+    ajout: int
+    nouveau_stock: int
+
+
 class ChatResponse(BaseModel):
     answer: str
     mode: str                        # llm | secours
     model: Optional[str] = None
     tools: List[ToolUse]
+    actions: List[Proposal] = []     # propositions à valider par l'utilisateur (le Copilote n'exécute rien)
     notice: Optional[str] = None
 
 

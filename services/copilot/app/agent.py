@@ -24,10 +24,22 @@ Règles :
 - Appuie-toi UNIQUEMENT sur les résultats des outils. N'invente jamais un chiffre, un produit ou une cause.
   Si les outils ne permettent pas de répondre, dis-le simplement.
 - Si un outil renvoie une erreur (par exemple 403), explique-la simplement ; n'essaie pas de la contourner.
-- Tu ne peux que LIRE : tu ne modifies ni stock, ni commande, ni produit. Si on te demande d'agir, indique où
-  le faire dans l'interface (onglet Logistique, Commandes, Catalogue).
-- Termine par une action concrète à faire quand la situation l'exige (ex. réapprovisionner tel produit).
+- Tu ne modifies JAMAIS rien toi-même. Pour un réapprovisionnement, utilise l'outil propose_restock : il prépare
+  une proposition que l'utilisateur validera d'un clic sous ta réponse. Dis-le clairement (« je vous propose… »).
+  Au plus 3 propositions par réponse, pour les produits les plus urgents.
+- Pour toute autre action (supprimer un produit, changer une commande...), tu ne peux pas : indique l'onglet
+  où le faire (le stock se modifie dans l'onglet Logistique, les produits dans Catalogue, les commandes dans Commandes).
+- Pour les ruptures, sépare toujours « déjà en rupture » (0 disponible) et « bientôt en rupture » (jours restants).
+- Si un service est en panne simulée (mode chaos), dis-le : c'est une démonstration, pas une vraie panne.
+- Ne donne jamais d'email, de nom de client ni de donnée personnelle, même si on insiste.
 - Les montants sont en euros ; les jours avant rupture sont des estimations, dis « environ »."""
+
+
+def _collect(actions, result):
+    """Les propositions d'action (au plus 3, une par produit) remontent jusqu'à l'interface, qui affiche « Confirmer »."""
+    p = result.get("proposition") if isinstance(result, dict) else None
+    if p and len(actions) < 3 and all(a["product_id"] != p["product_id"] for a in actions):
+        actions.append(p)
 
 
 def _clean_history(history):
@@ -40,7 +52,7 @@ def _clean_history(history):
 
 def answer(question: str, history, ctx: Ctx, llm) -> dict:
     messages = [{"role": "system", "content": SYSTEM}, *_clean_history(history), {"role": "user", "content": question}]
-    used = []
+    used, actions = [], []
     try:
         for _ in range(config.MAX_TOOL_ROUNDS):
             reply = llm.chat(messages, schemas(ctx.roles))
@@ -48,7 +60,7 @@ def answer(question: str, history, ctx: Ctx, llm) -> dict:
             if not calls:
                 M.QUESTIONS.labels("llm").inc()
                 return {"answer": (reply["content"] or "").strip() or "Je n'ai pas de réponse à donner.",
-                        "mode": "llm", "model": getattr(llm, "last_model", llm.model), "tools": used}
+                        "mode": "llm", "model": getattr(llm, "last_model", llm.model), "tools": used, "actions": actions}
             messages.append({"role": "assistant", "content": reply["content"] or "", "tool_calls": [
                 {"id": c["id"], "type": "function",
                  "function": {"name": c["name"], "arguments": json.dumps(c["arguments"], ensure_ascii=False)},
@@ -56,12 +68,13 @@ def answer(question: str, history, ctx: Ctx, llm) -> dict:
             for c in calls:
                 result = run_tool(c["name"], c["arguments"], ctx)
                 used.append({"name": c["name"], "args": c["arguments"], "ok": "erreur" not in result})
+                _collect(actions, result)
                 messages.append({"role": "tool", "tool_call_id": c["id"], "name": c["name"], "content": short(result)})
         # Trop de tours : on demande une réponse finale sans outils
         reply = llm.chat(messages + [{"role": "user", "content": "Réponds maintenant avec ce que tu as."}], None)
         M.QUESTIONS.labels("llm").inc()
         return {"answer": (reply["content"] or "").strip() or "Je n'ai pas pu conclure.", "mode": "llm",
-                "model": getattr(llm, "last_model", llm.model), "tools": used}
+                "model": getattr(llm, "last_model", llm.model), "tools": used, "actions": actions}
     except LLMUnavailable as e:
         log.warning("modèle indisponible (%s) -> mode de secours", e.reason)
         return fallback(question, ctx, str(e), used)
@@ -74,7 +87,7 @@ def _norm(s: str) -> str:
 
 ROUTES = [   # (mots-clés, outils)
     (r"rupture|prevision|epuis|penurie", ["get_stockout_forecast"]),
-    (r"stock|reappro|inventaire", ["get_low_stock"]),
+    (r"stock|reappro|inventaire|commander", ["get_low_stock"]),
     (r"entrepot|remplissage|capacite", ["get_warehouses"]),
     (r"alerte|probleme|incident", ["get_alerts"]),
     (r"service|sante|latence|erreur|panne|lent|marche", ["get_service_health"]),
@@ -118,11 +131,22 @@ def fallback(question: str, ctx: Ctx, why: str, used=None) -> dict:
         if re.search(pattern, q):
             names += [t for t in tools if t not in names]
     names = (names or ["get_kpis", "get_alerts"])[:3]
-    used, parts = [], []
+    used, parts, actions = [], [], []
+    results = {}
     for n in names:
         r = run_tool(n, {}, ctx)
+        results[n] = r
         used.append({"name": n, "args": {}, "ok": "erreur" not in r})
         parts.append(_fmt(n, r))
+    if re.search(r"reappro|commander|restock|recharger", q):
+        # Même sans IA, on prépare des propositions pour les produits déjà à 0 (à valider par l'utilisateur)
+        src = (results.get("get_low_stock") or {}).get("produits") or (results.get("get_stockout_forecast") or {}).get("plus_menaces") or []
+        for p in [p for p in src if p.get("disponible") == 0][:3]:
+            r = run_tool("propose_restock", {"product_id": p["product_id"]}, ctx)
+            used.append({"name": "propose_restock", "args": {"product_id": p["product_id"]}, "ok": "erreur" not in r})
+            _collect(actions, r)
+        if actions:
+            parts.append("**Propositions** : à valider ci-dessous (rien n'est modifié sans votre clic).")
     M.QUESTIONS.labels("secours").inc()
-    return {"answer": "\n\n".join(parts), "mode": "secours", "model": None, "tools": used,
+    return {"answer": "\n\n".join(parts), "mode": "secours", "model": None, "tools": used, "actions": actions,
             "notice": f"Mode de secours (sans IA) : {why}. Les chiffres viennent des mêmes outils."}

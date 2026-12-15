@@ -1,5 +1,5 @@
 """
-Les outils du Copilote : 7 fonctions en LECTURE SEULE. Aucune ne crée, modifie ou supprime quoi que ce soit.
+Les outils du Copilote : 8 fonctions en LECTURE SEULE. Aucune ne crée, modifie ou supprime quoi que ce soit.
 
 Deux garde-fous :
   1. Chaque outil appelle les API avec le JETON DE L'UTILISATEUR connecté (pas un jeton « super-admin »).
@@ -139,8 +139,12 @@ def get_service_health(ctx, args):
             return None if f != f else round(f, nd)       # « NaN » (aucune requête récente) -> null
         except (TypeError, ValueError):
             return None
+    circuits = [r["metric"].get("target") for r in _prom("circuit_breaker_state == 2")]
+    chaos = [f'{r["metric"].get("service")} ({r["metric"].get("mode")})' for r in _prom("chaos_active == 1")]
     return {"services": [{"service": s, "en_bonne_sante": healthy[s] == "1", "p95_ms": None if num(p95.get(s)) is None else round(num(p95.get(s)) * 1000),
-                          "erreurs_5xx_pct": num(err.get(s), 2)} for s in sorted(healthy)]}
+                          "erreurs_5xx_pct": num(err.get(s), 2)} for s in sorted(healthy)],
+            "disjoncteurs_ouverts": circuits,
+            "pannes_simulees_mode_chaos": chaos}
 
 
 def get_stockout_forecast(ctx, args):
@@ -153,6 +157,28 @@ def get_stockout_forecast(ctx, args):
                               "disponible": int(r["metric"]["available"]), "ventes_par_jour": float(r["metric"]["daily_rate"]),
                               "jours_avant_rupture": float(r["value"][1]), "risque": r["metric"]["risk"]} for r in items],
             "methode": "moyenne des ventes sur 28 jours, les jours récents comptent plus (demi-vie 7 jours)"}
+
+
+def propose_restock(ctx, args):
+    """PRÉPARE un réapprovisionnement : rien n'est modifié. L'utilisateur le valide d'un clic dans l'interface,
+    et c'est alors l'interface qui appelle PUT /v1/inventory/{id} avec SON jeton (le service Stock vérifie le rôle)."""
+    try:
+        pid = int(args.get("product_id"))
+    except (TypeError, ValueError):
+        raise ToolError("product_id manquant ou invalide")
+    s = _get(config.INVENTORY_URL, f"/v1/inventory/{pid}", ctx)
+    try:
+        add = int(args.get("quantity") or 0)
+    except (TypeError, ValueError):
+        add = 0
+    if add <= 0:                                   # quantité non précisée : on remonte à 3 fois le seuil
+        add = max(3 * s["reorder_level"] - s["available"], 10)
+    add = max(1, min(add, 1000))
+    name = _names([pid], ctx)[pid]
+    return {"proposition": {"type": "restock", "product_id": pid, "produit": name, "stock_actuel": s["quantity"],
+                            "disponible": s["available"], "seuil": s["reorder_level"], "ajout": add,
+                            "nouveau_stock": s["quantity"] + add},
+            "note": "Proposition seulement : rien n'est modifié tant que l'utilisateur n'a pas cliqué sur Confirmer."}
 
 
 # ------------------------------------------------------------------ le catalogue d'outils
@@ -185,6 +211,10 @@ TOOLS: List[Tool] = [
          _p(), OPS, get_service_health),
     Tool("get_stockout_forecast", "Prévision de rupture de stock : produits qui seront en rupture le plus tôt, avec les jours restants.",
          _p(limit={"type": "integer", "description": "1 à 20"}), ANY, get_stockout_forecast),
+    Tool("propose_restock", "PRÉPARE une proposition de réapprovisionnement d'un produit (n'exécute rien : l'utilisateur la validera d'un clic). "
+         "Sans quantité, propose de remonter à 3 fois le seuil.",
+         {**_p(product_id={"type": "integer"}, quantity={"type": "integer", "description": "unités à ajouter, 1 à 1000"}),
+          "required": ["product_id"]}, ANY, propose_restock),
 ]
 BY_NAME = {t.name: t for t in TOOLS}
 

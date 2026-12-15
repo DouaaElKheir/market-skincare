@@ -57,6 +57,22 @@ components:
         mode:   { type: string, enum: [llm, secours] }
         model:  { type: string, nullable: true }
         notice: { type: string, nullable: true, description: "Présent en mode de secours : explique pourquoi l'IA n'a pas répondu" }
+        actions:
+          type: array
+          description: |
+            Propositions à VALIDER par l'utilisateur (le Copilote n'exécute rien). Sur « Confirmer », c'est l'interface
+            qui appelle PUT /v1/inventory/{product_id} avec le jeton de l'utilisateur : le service Stock vérifie son rôle.
+          items:
+            type: object
+            properties:
+              type:          { type: string, enum: [restock] }
+              product_id:    { type: integer }
+              produit:       { type: string }
+              stock_actuel:  { type: integer }
+              disponible:    { type: integer }
+              seuil:         { type: integer }
+              ajout:         { type: integer }
+              nouveau_stock: { type: integer }
         tools:
           type: array
           description: Les outils lus pour répondre (transparence)

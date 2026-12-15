@@ -114,6 +114,9 @@ curl -s http://localhost:8080/api/v1/warehouses -H "Authorization: Bearer $TOKEN
 | `bash scripts/demo_temps_reel.sh` | Spark arrêté pendant que des commandes arrivent, reprise depuis le checkpoint, **écart = 0** (exactly-once) |
 | `bash scripts/demo_lake.sh` | Lac partie A : droits par zone, ingestion batch ×2, **time travel** Delta |
 | `bash scripts/demo_lake_B.sh` | Lac partie B : qualité + quarantaine, pseudonymisation, indicateurs, catalogue des données |
+| Onglet **Observabilité → Mode chaos** (admin) | Panne simulée du service Stock (lenteur ou 503, 2 min) : disjoncteur ouvert, alertes, diagnostic par le Copilote |
+| Onglet **Copilote** | Assistant IA en lecture seule ; « que dois-je réapprovisionner ? » → propositions à **Confirmer** d'un clic |
+| `docker exec market-copilot python -m evaluation.run` | Évaluation du Copilote (20 questions, vrai modèle, données figées) → `docker cp market-copilot:/app/evaluation/RESULTATS.md services/copilot/evaluation/` |
 
 ## Organisation du dépôt
 

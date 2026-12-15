@@ -69,6 +69,32 @@ paths:
           description: Liste triée du plus critique au moins critique
           content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Stock" } } } }
 
+  /v1/inventory/chaos:
+    get:
+      summary: État du mode chaos (rôles admin / analyst)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ChaosState" } } } }
+    post:
+      summary: Simuler une panne du service Stock pour tester la résilience (rôle admin) ; arrêt automatique
+      description: |
+        latency = chaque requête attend 3 s (le service Commandes coupe à 2 s, réessaie, puis ouvre son disjoncteur) ;
+        errors = chaque requête répond 503 ; off = arrêt. /health se déclare « degraded » pendant la panne.
+        /health, /metrics et cette route ne sont jamais touchés. Durée de 10 à 300 s.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [latency, errors, off] }
+                duration_s: { type: integer, minimum: 10, maximum: 300, default: 120 }
+      responses:
+        "200": { description: Nouvel état, content: { application/json: { schema: { $ref: "#/components/schemas/ChaosState" } } } }
+        "403": { description: Réservé au rôle admin }
+        "422": { description: Mode ou durée invalide }
+
   /v1/warehouses:
     get:
       summary: Entrepôts et taux de remplissage (alerte au-dessus de 90 %)
@@ -119,6 +145,14 @@ components:
     NotFound: { description: Ressource introuvable, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
     Conflict: { description: Conflit (stock insuffisant ou incohérent), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   schemas:
+    ChaosState:
+      type: object
+      properties:
+        active:      { type: boolean }
+        mode:        { type: string, nullable: true, enum: [latency, errors] }
+        by:          { type: string, nullable: true, description: "Qui a lancé la panne simulée" }
+        remaining_s: { type: integer, nullable: true }
+        latency_s:   { type: number }
     Stock:
       type: object
       properties:

@@ -44,6 +44,8 @@ input ProductInput {
   tags: [String!]
   description: String
   attributes: JSON
+  initialStock: Int = 0   # quantité de départ : le service Stock crée la ligne de stock (0 = non vendable)
+  warehouseId: Int        # absent : entrepôt le moins rempli
 }
 
 input ProductUpdate {      # tous les champs sont optionnels : on ne modifie que ce qui est envoyé
@@ -57,7 +59,7 @@ input ProductUpdate {      # tous les champs sont optionnels : on ne modifie que
 }
 
 type Mutation {
-  "Crée un produit ; le productId est attribué automatiquement (collection counters)"
+  "Crée un produit ; le productId est attribué automatiquement (collection counters) et la ligne de stock est créée dans le service Stock (tout ou rien)"
   createProduct(input: ProductInput!): Product!
 
   "Modifie un produit existant"
@@ -69,6 +71,6 @@ type Mutation {
   "Réactive un produit archivé"
   reactivateProduct(productId: Int!): Product!
 
-  "Supprime définitivement un produit (refusé s'il est déjà archivé suite à des commandes)"
+  "Supprime définitivement un produit jamais commandé (CONFLICT s'il a déjà été commandé : utiliser archiveProduct) et sa ligne de stock"
   deleteProduct(productId: Int!): Boolean!
 }

@@ -7,7 +7,7 @@ from app import config
 from app.db import get_conn
 from app.events import EventPublisher
 from app.repositories import inventory_repository as repo
-from app.schemas import Reservation, ReservationRequest, Stock, StockUpdate, Warehouse
+from app.schemas import Reservation, ReservationRequest, Stock, StockCreate, StockUpdate, Warehouse
 from app.security import require_role
 
 # Matrice des droits (qui peut appeler quoi)
@@ -15,6 +15,7 @@ READ_STOCK = require_role("admin", "catalog_manager", "analyst", "logistics", "s
 READ_WAREHOUSES = require_role("admin", "analyst", "logistics")
 WRITE_STOCK = require_role("admin", "logistics", "service_account")
 RESERVATIONS = require_role("admin", "service_account")       # seul le service Commandes réserve
+MANAGE_STOCK_LINES = require_role("admin", "service_account")  # créer/supprimer une ligne : le service Catalogue
 
 router = APIRouter(prefix="/v1")
 events = EventPublisher("inventory")
@@ -45,6 +46,28 @@ def get_stock(product_id: int, conn=Depends(get_conn)):
     if row is None:
         raise HTTPException(404, f"Produit {product_id} absent du stock")
     return row
+
+
+@router.post("/inventory", response_model=Stock, status_code=201, dependencies=[Depends(MANAGE_STOCK_LINES)])
+def create_stock(body: StockCreate, response: Response, conn=Depends(get_conn)):
+    try:
+        row, existed = repo.create_stock(conn, body.product_id, body.quantity, body.warehouse_id, body.reorder_level)
+    except repo.WarehouseNotFound as e:
+        raise HTTPException(404, f"Entrepôt introuvable : {e}")
+    if existed:                                    # idempotence : requête rejouée
+        response.status_code = 200
+    return row
+
+
+@router.delete("/inventory/{product_id}", status_code=204, dependencies=[Depends(MANAGE_STOCK_LINES)])
+def delete_stock(product_id: int, conn=Depends(get_conn)):
+    try:
+        repo.delete_stock(conn, product_id)
+    except repo.NotFound:
+        raise HTTPException(404, f"Produit {product_id} absent du stock")
+    except repo.InvalidState as e:
+        raise HTTPException(409, str(e))
+    return Response(status_code=204)
 
 
 @router.put("/inventory/{product_id}", response_model=Stock, dependencies=[Depends(WRITE_STOCK)])

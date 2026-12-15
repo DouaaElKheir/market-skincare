@@ -9,15 +9,18 @@ from pymongo import MongoClient
 from strawberry.fastapi import GraphQLRouter
 
 from app import config, observability
+from app.clients import InventoryClient, OrdersClient
 from app.graphql.schema import schema
 from app.repositories.catalog_repository import CatalogRepository
 from app.security import decode_token
 
 
-def create_app(db=None) -> FastAPI:
+def create_app(db=None, inventory=None, orders=None) -> FastAPI:
     if db is None:
         db = MongoClient(config.MONGO_URI, serverSelectionTimeoutMS=3000)[config.MONGO_DB]
     repository = CatalogRepository(db)
+    inventory = inventory or InventoryClient()      # remplaçables dans les tests
+    orders = orders or OrdersClient()
 
     async def get_context(request: Request):
         # Lit et vérifie le jeton une fois par requête ; les resolvers décident ensuite selon le rôle
@@ -32,7 +35,7 @@ def create_app(db=None) -> FastAPI:
                 auth_error = "Jeton expiré"
             except jwt.PyJWTError:
                 auth_error = "Jeton invalide"
-        return {"repo": repository, "user": user, "auth_error": auth_error}
+        return {"repo": repository, "user": user, "auth_error": auth_error, "inventory": inventory, "orders": orders}
 
     app = FastAPI(title="Market — Service Catalogue", version="1.0.0")
     app.include_router(GraphQLRouter(schema, context_getter=get_context), prefix="/v1/graphql")

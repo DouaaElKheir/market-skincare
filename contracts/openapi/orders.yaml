@@ -50,6 +50,14 @@ paths:
           description: Liste, de la plus récente à la plus ancienne
           content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/OrderSummary" } } } }
 
+  /v1/orders/by-product/{product_id}:
+    get:
+      summary: Combien de fois un produit a-t-il été commandé ? (utilisé par le Catalogue avant une suppression)
+      parameters:
+        - { name: product_id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: Compteur (0 si jamais commandé), content: { application/json: { schema: { $ref: "#/components/schemas/ProductUsage" } } } }
+
   /v1/orders/{order_id}:
     get:
       summary: Détail d'une commande (avec le nom des produits, demandé au Catalogue)
@@ -61,6 +69,11 @@ paths:
 
 components:
   schemas:
+    ProductUsage:
+      type: object
+      properties:
+        product_id:  { type: integer }
+        order_count: { type: integer, description: "Nombre de lignes de commande contenant ce produit" }
     OrderRequest:
       type: object
       required: [customer_id, items]

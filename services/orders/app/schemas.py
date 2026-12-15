@@ -32,6 +32,11 @@ class Order(BaseModel):
     items: List[OrderItem]
 
 
+class ProductUsage(BaseModel):
+    product_id: int
+    order_count: int
+
+
 class OrderSummary(BaseModel):
     id: int
     customer_name: str

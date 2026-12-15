@@ -11,6 +11,7 @@ from graphql import GraphQLError
 from strawberry.scalars import JSON
 from strawberry.types import Info
 
+from app.clients import DownstreamError, ServiceUnavailable
 from app.repositories.catalog_repository import ProductNotFound
 
 log = logging.getLogger("security")
@@ -60,6 +61,8 @@ class ProductInput:
     tags: Optional[List[str]] = None
     description: Optional[str] = None
     attributes: Optional[JSON] = None
+    initial_stock: int = 0                    # quantité de départ dans le service Stock (0 = produit non vendable)
+    warehouse_id: Optional[int] = None        # absent : le Stock choisit l'entrepôt le moins rempli
 
 
 @strawberry.input
@@ -133,7 +136,20 @@ class Mutation:
         check_price(input.price_cents)
         if len(input.name.strip()) < 3:
             raise GraphQLError("Le nom doit faire au moins 3 caractères", extensions={"code": "BAD_USER_INPUT"})
-        doc = repo(info).create(strawberry.asdict(input))
+        if input.initial_stock < 0:
+            raise GraphQLError("initialStock ne peut pas être négatif", extensions={"code": "BAD_USER_INPUT"})
+        data = strawberry.asdict(input)
+        initial_stock, warehouse_id = data.pop("initial_stock"), data.pop("warehouse_id")
+        doc = repo(info).create(data)
+        # Lien Catalogue -> Stock : sans ligne de stock, le produit ne pourrait jamais être commandé.
+        # Si le Stock échoue, on retire le produit qu'on vient de créer : pas de produit « à moitié créé ».
+        try:
+            info.context["inventory"].create_stock(doc["product_id"], initial_stock, warehouse_id)
+        except (ServiceUnavailable, DownstreamError) as e:
+            repo(info).delete(doc["product_id"])
+            log.error("création du produit %s annulée : stock impossible (%s)", doc["product_id"], e)
+            code = "SERVICE_UNAVAILABLE" if isinstance(e, ServiceUnavailable) else "BAD_USER_INPUT"
+            raise GraphQLError("Création annulée : le service Stock n'a pas pu créer la ligne de stock", extensions={"code": code})
         return to_product(doc)
 
     @strawberry.mutation
@@ -165,14 +181,20 @@ class Mutation:
     def delete_product(self, info: Info, product_id: int) -> bool:
         require(info, WRITE_ROLES)
         # Règle métier : un produit déjà commandé ne se supprime pas, on l'archive.
-        # Pour l'instant, la vérification « déjà commandé » sera branchée sur le service Commandes
-        # quand il existera ; en attendant on refuse la suppression d'un produit archivé.
+        # On demande au service Commandes (jamais à sa base) ; s'il ne répond pas, on refuse par prudence.
         doc = repo(info).get(product_id)
         if doc is None:
             raise not_found(product_id)
-        if doc.get("status") == "inactive":
-            raise GraphQLError("Produit archivé : suppression refusée (il a pu être commandé)",
-                               extensions={"code": "CONFLICT"})
+        try:
+            ordered = info.context["orders"].product_order_count(product_id)
+            if ordered:
+                raise GraphQLError(f"Produit déjà commandé ({ordered} ligne(s) de commande) : suppression refusée, "
+                                   "archivez-le (archiveProduct)", extensions={"code": "CONFLICT"})
+            info.context["inventory"].delete_stock(product_id)      # on retire aussi sa ligne de stock
+        except (ServiceUnavailable, DownstreamError) as e:
+            log.error("suppression du produit %s refusée : %s", product_id, e)
+            raise GraphQLError("Suppression impossible : vérification auprès des services Commandes/Stock impossible, "
+                               "réessayez", extensions={"code": "SERVICE_UNAVAILABLE"})
         return repo(info).delete(product_id)
 
 

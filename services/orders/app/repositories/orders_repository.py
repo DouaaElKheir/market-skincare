@@ -40,6 +40,12 @@ def get(conn, order_id):
     return order
 
 
+def product_order_count(conn, product_id):
+    """Nombre de lignes de commande qui contiennent ce produit (index idx_items_product)."""
+    return conn.execute("SELECT COUNT(*) AS n FROM orders.order_items WHERE product_id = %s",
+                        (product_id,)).fetchone()["n"]
+
+
 def recent(conn, status, limit):
     where, params = "", []
     if status:

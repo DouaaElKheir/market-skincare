@@ -3,32 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Market — Plateforme data skincare</title>
+<title>GlowCart — Plateforme data skincare</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<meta name="theme-color" content="#CE8491">
 <style>
   :root {
-    --accent: #2563EB; --ink: #1A1D23; --mut: #6B7280; --line: #E2E4E9; --bg: #F7F6F3; --card: #FFFFFF;
-    --side: #12151C; --ok: #16A34A; --warn: #B45309; --bad: #B91C1C;
+    --accent: #A8445C; --ink: #2B1A20; --mut: #7A6469; --line: #EBD9D9; --bg: #FBF5F4; --card: #FFFFFF;
+    --rose: #CE8491; --blush: #FFD5D2; --berry-dark: #3B1F28;
+    --side: #3B1F28; --ok: #16A34A; --warn: #B45309; --bad: #B91C1C;
     --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     --head: 'Space Grotesk', var(--sans);
     --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
-  body { background: #EDEBE6; font-family: var(--sans); color: var(--ink); min-height: 100vh; }
+  body { background: #F3E6E4; font-family: var(--sans); color: var(--ink); min-height: 100vh; }
   button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
   button { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   .app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; max-width: 1440px; margin: 0 auto; background: var(--bg); }
   .side { background: var(--side); color: #E7E9EE; padding: 24px 16px; display: flex; flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100vh; }
+  .logo { display: block; width: 44px; height: auto; flex-shrink: 0; }
+  .brandrow { display: flex; align-items: center; gap: 12px; padding: 0 8px; }
+  .side .brand { color: var(--blush); padding: 0; letter-spacing: .3px; }
   .brand { font-family: var(--head); font-size: 20px; font-weight: 600; color: #fff; padding: 0 8px; }
   .nav { display: flex; flex-direction: column; gap: 4px; }
-  .nav button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; color: #9CA3AF; cursor: pointer; }
-  .nav button:hover { background: #181D28; }
-  .nav button.on { background: #1C2230; color: #7FA6FF; }
-  .nav button:focus-visible { outline: 2px solid #7FA6FF; }
-  .lock { font-size: 11px; color: #6B7280; }
-  .side-foot { margin-top: auto; font-size: 11px; line-height: 1.5; color: #6B7280; border-top: 1px solid #262B36; padding-top: 14px; }
+  .nav button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; color: #D2B3B9; cursor: pointer; }
+  .nav button:hover { background: #4A2834; }
+  .nav button.on { background: #57303D; color: var(--blush); }
+  .nav button:focus-visible { outline: 2px solid var(--blush); }
+  .lock { font-size: 11px; color: #C7A3AA; }
+  .side-foot { margin-top: auto; font-size: 11px; line-height: 1.5; color: #C7A3AA; border-top: 1px solid #5A3844; padding-top: 14px; }
 
   .main { padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
   .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -53,36 +59,36 @@
   .kpi .l { font-size: 13px; color: var(--mut); }
   .kpi .v { font-family: var(--mono); font-size: 26px; font-weight: 600; transition: color .3s; }
   .kpi .d { font-size: 12px; font-weight: 500; }
-  .detail { font-size: 13px; color: #374151; background: #F3F4F6; border-radius: 8px; padding: 10px 12px; }
+  .detail { font-size: 13px; color: #4B3A3F; background: #F8ECEC; border-radius: 8px; padding: 10px 12px; }
 
   .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
   .tbl th { text-align: left; font-size: 12px; font-weight: 500; color: var(--mut); padding: 6px 8px; border-bottom: 1px solid var(--line); }
-  .tbl td { padding: 11px 8px; border-bottom: 1px solid #F1F2F4; vertical-align: middle; }
-  .tbl tr.sel td { background: #F3F4F6; }
+  .tbl td { padding: 11px 8px; border-bottom: 1px solid #F5EAEA; vertical-align: middle; }
+  .tbl tr.sel td { background: #F8ECEC; }
   .tbl tr[data-act] { cursor: pointer; }
-  .tbl tr[data-act]:hover td { background: #FAFAFA; }
+  .tbl tr[data-act]:hover td { background: #FDF6F5; }
   .mono { font-family: var(--mono); }
   .scroll { overflow-x: auto; }
   .pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
   .p-ok { background: #DCFCE7; color: #15803D; } .p-bad { background: #FEE2E2; color: var(--bad); }
-  .p-warn { background: #FEF3C7; color: var(--warn); } .p-info { background: #DBEAFE; color: #1D4ED8; } .p-grey { background: #E5E7EB; color: #374151; }
+  .p-warn { background: #FEF3C7; color: var(--warn); } .p-info { background: #F8DCE0; color: #8E3248; } .p-grey { background: #EFE5E5; color: #5B4A4F; }
   .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; flex-shrink: 0; }
 
   .bars { display: flex; align-items: flex-end; gap: 8px; height: 130px; }
   .bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; font-size: 10px; color: #9CA3AF; }
-  .bar b { display: block; width: 100%; max-width: 28px; background: #DCE3F5; border-radius: 4px 4px 0 0; transition: height .4s; }
+  .bar b { display: block; width: 100%; max-width: 28px; background: #F0CFD4; border-radius: 4px 4px 0 0; transition: height .4s; }
   .bar.peak b { background: var(--accent); } .bar.peak { color: var(--ink); font-weight: 600; }
-  .track { background: #EEF0F3; border-radius: 999px; height: 10px; overflow: hidden; }
+  .track { background: #F3E4E4; border-radius: 999px; height: 10px; overflow: hidden; }
   .fill { height: 100%; border-radius: 999px; transition: width .4s; }
   .list { display: flex; flex-direction: column; gap: 4px; }
   .list .it { display: flex; gap: 10px; padding: 8px; border-radius: 8px; font-size: 13px; align-items: flex-start; }
   .list .it small { display: block; color: #9CA3AF; font-size: 11px; margin-top: 2px; }
 
   .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 14px; font-weight: 500; }
-  .btn:hover { background: #F9FAFB; }
+  .btn:hover { background: #FBF1F1; }
   .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn.pri:hover { filter: brightness(.93); }
-  .btn.dng { color: var(--bad); border-color: #FECACA; }
+  .btn.dng { color: var(--bad); border-color: #F3B8B8; }
   .btn.sm { padding: 5px 10px; font-size: 12px; }
   .btn[disabled] { opacity: .45; cursor: not-allowed; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -90,26 +96,30 @@
   .tools input[type=search] { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-width: 200px; flex: 1; background: #fff; }
   .tools select { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; }
   .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
-  .prod { background: #FAFAF9; border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .prod { background: #FDF9F8; border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
   .prod.off { opacity: .6; }
   .prod h3 { margin: 0; font-size: 14px; font-weight: 600; }
   .prod .c { font-size: 12px; color: var(--mut); }
   .prod .pr { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
 
-  .note { font-size: 12px; color: var(--mut); background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 8px; padding: 8px 12px; }
-  .toast { position: fixed; right: 16px; bottom: 16px; background: #111827; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 13px; max-width: calc(100vw - 32px); box-shadow: 0 8px 24px rgba(0,0,0,.25); z-index: 30; }
+  .note { font-size: 12px; color: var(--mut); background: #FDF0EE; border: 1px solid #F3C9C4; border-radius: 8px; padding: 8px 12px; }
+  .toast { position: fixed; right: 16px; bottom: 16px; background: #2E1820; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 13px; max-width: calc(100vw - 32px); box-shadow: 0 8px 24px rgba(0,0,0,.25); z-index: 30; }
   .toast.err { background: #991B1B; }
-  .back { position: fixed; inset: 0; background: rgba(17,24,39,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+  .back { position: fixed; inset: 0; background: rgba(46,24,32,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
   .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 480px; max-height: 92vh; overflow: auto; padding: 22px; }
   .modal h2 { font-family: var(--head); margin: 0 0 14px; font-size: 18px; }
   .f { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
   .f label { font-size: 13px; font-weight: 500; }
-  .f input, .f select, .f textarea { border: 1px solid #D1D5DB; border-radius: 8px; padding: 9px 10px; background: #fff; width: 100%; }
+  .f input, .f select, .f textarea { border: 1px solid #DCC8CB; border-radius: 8px; padding: 9px 10px; background: #fff; width: 100%; }
   .f input[aria-invalid=true], .f select[aria-invalid=true] { border-color: #DC2626; }
   .f .e { color: var(--bad); font-size: 12px; min-height: 0; }
   .f .h { color: var(--mut); font-size: 12px; }
   .f2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .login { max-width: 380px; margin: 12vh auto; }
+  .login { max-width: 380px; margin: 8vh auto; }
+  .login .brandrow { flex-direction: column; gap: 6px; padding: 0 0 4px; }
+  .login .logo { width: 96px; }
+  .login .brand { color: var(--accent); padding: 0; font-size: 24px; }
+  .login > .sub { text-align: center; }
 
   .tabbar { display: none; }
   @media (max-width: 1000px) {
@@ -120,6 +130,7 @@
     .app { grid-template-columns: minmax(0, 1fr); }
     .side { position: static; height: auto; padding: 12px; gap: 8px; flex-direction: row; align-items: center; overflow-x: auto; }
     .brand { padding: 0 8px 0 4px; }
+    .side .logo { width: 32px; }
     .nav { flex-direction: row; }
     .nav button { white-space: nowrap; }
     .side-foot, .lock { display: none; }
@@ -170,7 +181,7 @@ const STATUS = {
   PAID: ['Payée','ok'], PREPARING: ['En préparation','info'], DELIVERED: ['Livrée','grey'],
   PAYMENT_FAILED: ['Paiement en échec','bad'], CANCELLED: ['Annulée','grey'], PENDING: ['En attente','warn']
 };
-const ALERT_COLOR = { STOCK_LOW: '#DC2626', PAYMENT_FAILURE_SPIKE: '#B45309', ORDER_PEAK: '#2563EB', ABANDONED_CART: '#2563EB' };
+const ALERT_COLOR = { STOCK_LOW: '#DC2626', PAYMENT_FAILURE_SPIKE: '#B45309', ORDER_PEAK: '#A8445C', ABANDONED_CART: '#7A5C8E' };
 const EUR = n => (n / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const NUM = n => Number(n).toLocaleString('fr-FR');
 
@@ -486,7 +497,8 @@ function modalHtml() {
     const cats = (S.data.categories || []).map(c => `<option ${f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
     body = field('name', 'Nom *', f.name, 'maxlength="120"') + field('brand', 'Marque', f.brand) +
       `<div class="f2"><div class="f"><label for="f-category">Catégorie *</label><select id="f-category" name="category" ${S.errors.category ? 'aria-invalid="true"' : ''}><option value="">Choisir…</option>${cats}</select><div class="e">${esc(S.errors.category || '')}</div></div>
-       ${field('price', 'Prix (€) *', f.price, 'inputmode="decimal" placeholder="29,90"')}</div>`;
+       ${field('price', 'Prix (€) *', f.price, 'inputmode="decimal" placeholder="29,90"')}</div>` +
+      (f.id ? '' : field('stock', 'Stock initial (unités) — crée la ligne de stock', f.stock, 'inputmode="numeric" placeholder="20"'));
   } else if (f.kind === 'order') {
     title = 'Passer une commande';
     body = field('customer', 'N° client (1 à 500) *', f.customer, 'inputmode="numeric"') +
@@ -518,6 +530,7 @@ async function submitModal(d) {
   try {
     if (f.kind === 'product') {
       Object.assign(f, { name: d.get('name') || '', brand: d.get('brand') || '', category: d.get('category') || '', price: d.get('price') || '' });
+      if (!f.id) { f.stock = String(d.get('stock') ?? '0').trim(); if (!/^\d+$/.test(f.stock)) e.stock = 'Nombre entier ≥ 0.'; }
       const price = parseFloat(String(f.price).replace(',', '.'));
       if (f.name.trim().length < 3) e.name = '3 caractères minimum.';
       if (!f.category) e.category = 'Choisissez une catégorie.';
@@ -526,7 +539,7 @@ async function submitModal(d) {
       const input = { name: f.name.trim(), brand: f.brand.trim() || null, category: f.category, priceCents: Math.round(price * 100) };
       f.busy = true; render();
       if (f.id) { await gql('mutation($id: Int!, $i: ProductUpdate!) { updateProduct(productId: $id, input: $i) { productId } }', { id: f.id, i: input }); toast('Produit modifié (updateProduct)'); }
-      else { const r = await gql('mutation($i: ProductInput!) { createProduct(input: $i) { productId } }', { i: input }); toast(`Produit #${r.createProduct.productId} créé (createProduct)`); }
+      else { const r = await gql('mutation($i: ProductInput!) { createProduct(input: $i) { productId } }', { i: { ...input, initialStock: +f.stock } }); toast(`Produit #${r.createProduct.productId} créé avec ${+f.stock} unité(s) en stock`); }
     } else if (f.kind === 'order') {
       f.customer = d.get('customer'); f.product = d.get('product'); f.qty = d.get('qty');
       const c = int('customer', 1, 500), p = int('product', 1), q = int('qty', 1, 20);
@@ -560,7 +573,7 @@ async function submitModal(d) {
 
 /* ---------- Rendu ---------- */
 function loginHtml() {
-  return `<form class="card login" id="login" novalidate><div class="brand" style="color:var(--ink);padding:0 0 4px">Market</div>
+  return `<form class="card login" id="login" novalidate><div class="brandrow"><img class="logo" src="/logo-dark.png" alt=""><span class="brand">GlowCart</span></div>
     <p class="sub" style="margin:0 0 16px">Connexion</p>
     <div class="f"><label for="l-email">Email</label><input id="l-email" name="email" type="email" autocomplete="username" value="admin@market.test"></div>
     <div class="f"><label for="l-pw">Mot de passe</label><input id="l-pw" name="password" type="password" autocomplete="current-password"></div>
@@ -578,7 +591,7 @@ function render() {
   const live = fresh == null ? '<span class="live" style="color:var(--mut)"><i style="background:var(--mut)"></i>En attente de données</span>'
     : fresh < 60 ? '<span class="live"><i></i>En direct</span>'
     : `<span class="live" style="color:var(--warn)"><i style="background:var(--warn)"></i>Retard ${Math.round(fresh)} s</span>`;
-  root.innerHTML = `<div class="app"><aside class="side"><div class="brand">Market</div><nav class="nav" aria-label="Onglets">${nav}</nav><div class="side-foot">Plateforme Data<br>Skincare</div></aside>
+  root.innerHTML = `<div class="app"><aside class="side"><div class="brandrow"><img class="logo" src="/logo.png" alt=""><span class="brand">GlowCart</span></div><nav class="nav" aria-label="Onglets">${nav}</nav><div class="side-foot">Plateforme Data<br>Skincare</div></aside>
     <main class="main"><div class="top"><div><h1 class="title">${t.title}</h1><div class="sub">${t.sub}</div></div>
       <div class="who">${live}<span class="sub">${esc(S.auth.email)} · ${S.auth.roles.map(r => `<span class="pill p-info">${esc(r)}</span>`).join(' ')}</span><button class="btn sm" data-act="logout">Déconnexion</button></div></div>
       ${body}</main></div>${modalHtml()}`;
@@ -595,7 +608,7 @@ document.addEventListener('click', async ev => {
     else if (a === 'tab') { S.tab = b.dataset.id; render(); await refresh(); }
     else if (a === 'kpi') { S.kpi = b.dataset.id; render(); }
     else if (a === 'close' || a === 'close-bg') { S.modal = null; S.errors = {}; render(); }
-    else if (a === 'new') { S.modal = { kind: 'product', name: '', brand: '', category: S.cat, price: '' }; S.errors = {}; render(); $('#f-name').focus(); }
+    else if (a === 'new') { S.modal = { kind: 'product', name: '', brand: '', category: S.cat, price: '', stock: '20' }; S.errors = {}; render(); $('#f-name').focus(); }
     else if (a === 'edit') {
       const p = S.data.products.find(x => x.productId === id);
       S.modal = { kind: 'product', id, name: p.name, brand: p.brand || '', category: p.category, price: (p.priceCents / 100).toFixed(2).replace('.', ',') }; S.errors = {}; render();

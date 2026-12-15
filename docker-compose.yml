@@ -106,6 +106,8 @@ services:
     environment:
       MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/?authSource=admin
       MONGO_DB: market
+      INVENTORY_URL: http://inventory-service:8000   # appelé à la création / suppression d'un produit
+      ORDERS_URL: http://orders-service:8000         # « ce produit a-t-il déjà été commandé ? »
       JWT_SECRET: ${JWT_SECRET}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     ports:

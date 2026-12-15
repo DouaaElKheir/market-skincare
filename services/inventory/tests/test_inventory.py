@@ -55,6 +55,40 @@ def test_get_stock_and_404():
     assert client.get("/v1/inventory/999999").status_code == 404
 
 
+def test_create_and_delete_stock_line():
+    pid = random.randint(5_000_000, 5_999_999)               # produit de test : n'existe pas dans le seed
+    r = client.post("/v1/inventory", json={"product_id": pid, "quantity": 30})
+    assert r.status_code == 201
+    row = r.json()
+    assert row["quantity"] == 30 and row["reserved"] == 0 and row["warehouse_id"] in (1, 2, 3, 4)
+    again = client.post("/v1/inventory", json={"product_id": pid, "quantity": 99})      # rejoué : idempotent
+    assert again.status_code == 200 and again.json()["quantity"] == 30
+    assert client.post("/v1/inventory", json={"product_id": pid + 1, "warehouse_id": 999}).status_code == 404
+    assert client.post("/v1/inventory", json={"product_id": pid + 1, "quantity": -1}).status_code == 422
+    assert client.delete(f"/v1/inventory/{pid}").status_code == 204
+    assert client.get(f"/v1/inventory/{pid}").status_code == 404
+    assert client.delete(f"/v1/inventory/{pid}").status_code == 404
+
+
+def test_cannot_delete_stock_line_with_reservations(order_id):
+    pid = random.randint(6_000_000, 6_999_999)
+    client.post("/v1/inventory", json={"product_id": pid, "quantity": 5})
+    assert client.post("/v1/reservations", json={"order_id": order_id, "items": [{"product_id": pid, "quantity": 1}]}).status_code == 201
+    assert client.delete(f"/v1/inventory/{pid}").status_code == 409        # une commande y touche : on garde
+    client.post(f"/v1/reservations/{order_id}/release")
+
+
+def test_stock_line_security():
+    body = {"product_id": 7_000_001}
+    assert TestClient(app).post("/v1/inventory", json=body).status_code == 401
+    assert client.post("/v1/inventory", json=body, headers=auth("analyst")).status_code == 403
+    assert client.post("/v1/inventory", json=body, headers=auth("logistics")).status_code == 403
+    assert client.delete("/v1/inventory/7000001", headers=auth("catalog_manager")).status_code == 403
+    ok = client.post("/v1/inventory", json=body, headers=auth("service_account"))
+    assert ok.status_code in (200, 201)                                    # le Catalogue appelle avec ce rôle
+    assert client.delete("/v1/inventory/7000001", headers=auth("service_account")).status_code == 204
+
+
 def test_warehouses_fill_rate():
     ws = client.get("/v1/warehouses").json()
     assert len(ws) == 4

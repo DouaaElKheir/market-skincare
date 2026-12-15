@@ -8,7 +8,7 @@ from app import db
 from app.clients import services
 from app.clients.resilience import ServiceUnavailable
 from app.repositories import orders_repository as repo
-from app.schemas import Order, OrderRequest, OrderSummary
+from app.schemas import Order, OrderRequest, OrderSummary, ProductUsage
 from app.security import require_role
 from app.services import saga
 
@@ -56,6 +56,12 @@ def create_order(body: OrderRequest, response: Response,
 @router.get("/orders", response_model=List[OrderSummary], dependencies=[Depends(READ_ORDERS)])
 def list_orders(status: Optional[Status] = None, limit: int = Query(20, ge=1, le=100), conn=Depends(db.get_conn)):
     return repo.recent(conn, status, limit)
+
+
+@router.get("/orders/by-product/{product_id}", response_model=ProductUsage, dependencies=[Depends(READ_ORDERS)])
+def product_usage(product_id: int, conn=Depends(db.get_conn)):
+    """Combien de fois ce produit a-t-il été commandé ? Utilisé par le Catalogue avant une suppression."""
+    return {"product_id": product_id, "order_count": repo.product_order_count(conn, product_id)}
 
 
 @router.get("/orders/{order_id}", response_model=Order, dependencies=[Depends(READ_ORDERS)])

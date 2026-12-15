@@ -20,6 +20,10 @@ class InvalidState(Exception):
     pass
 
 
+class WarehouseNotFound(Exception):
+    pass
+
+
 def get_stock(conn, product_id):
     return conn.execute(f"SELECT {STOCK_COLUMNS} FROM inventory.stock WHERE product_id = %s",
                         (product_id,)).fetchone()
@@ -40,6 +44,35 @@ def set_quantity(conn, product_id, quantity):
         raise InvalidState(f"Impossible : {row['reserved']} unités sont déjà réservées")
     conn.execute("UPDATE inventory.stock SET quantity = %s WHERE product_id = %s", (quantity, product_id))
     return get_stock(conn, product_id)
+
+
+def create_stock(conn, product_id, quantity, warehouse_id, reorder_level):
+    """Crée la ligne de stock d'un nouveau produit. Renvoie (stock, déjà_existant) : idempotent.
+    Sans entrepôt demandé, on prend le moins rempli (stock ÷ capacité)."""
+    existing = get_stock(conn, product_id)
+    if existing:
+        return existing, True
+    if warehouse_id is None:
+        row = conn.execute("""SELECT w.id FROM inventory.warehouses w
+                              LEFT JOIN inventory.stock s ON s.warehouse_id = w.id
+                              GROUP BY w.id ORDER BY COALESCE(SUM(s.quantity), 0)::float / w.capacity_units, w.id
+                              LIMIT 1""").fetchone()
+        if row is None:
+            raise WarehouseNotFound("aucun entrepôt")
+        warehouse_id = row["id"]
+    elif conn.execute("SELECT 1 FROM inventory.warehouses WHERE id = %s", (warehouse_id,)).fetchone() is None:
+        raise WarehouseNotFound(warehouse_id)
+    conn.execute("""INSERT INTO inventory.stock (product_id, warehouse_id, quantity, reorder_level)
+                    VALUES (%s, %s, %s, %s)""", (product_id, warehouse_id, quantity, reorder_level))
+    return get_stock(conn, product_id), False
+
+
+def delete_stock(conn, product_id):
+    """Supprime la ligne de stock d'un produit supprimé du catalogue. Refusé s'il a des réservations."""
+    if conn.execute("SELECT 1 FROM inventory.reservations WHERE product_id = %s LIMIT 1", (product_id,)).fetchone():
+        raise InvalidState(f"Produit {product_id} : des réservations existent, suppression refusée")
+    if conn.execute("DELETE FROM inventory.stock WHERE product_id = %s RETURNING 1", (product_id,)).fetchone() is None:
+        raise NotFound(product_id)
 
 
 def warehouses(conn, alert_pct):

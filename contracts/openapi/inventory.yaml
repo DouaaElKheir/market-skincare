@@ -14,6 +14,23 @@ paths:
       responses:
         "200": { description: OK }
 
+  /v1/inventory:
+    post:
+      summary: Créer la ligne de stock d'un nouveau produit (rôle service_account / admin)
+      description: |
+        Appelée par le service Catalogue quand un produit est créé. Sans warehouse_id, le produit est rangé
+        dans l'entrepôt le moins rempli. Idempotent : si la ligne existe déjà, elle est renvoyée (200).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StockCreate" }
+      responses:
+        "201": { description: Stock créé, content: { application/json: { schema: { $ref: "#/components/schemas/Stock" } } } }
+        "200": { description: Ligne déjà existante, content: { application/json: { schema: { $ref: "#/components/schemas/Stock" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: Données invalides }
+
   /v1/inventory/{product_id}:
     get:
       summary: Stock d'un produit
@@ -34,6 +51,13 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { description: Données invalides }
+    delete:
+      summary: Supprimer la ligne de stock d'un produit supprimé du catalogue (service_account / admin)
+      parameters: [ { $ref: "#/components/parameters/ProductId" } ]
+      responses:
+        "204": { description: Ligne supprimée }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /v1/inventory/low-stock:
     get:
@@ -110,6 +134,14 @@ components:
       required: [quantity]
       properties:
         quantity: { type: integer, minimum: 0 }
+    StockCreate:
+      type: object
+      required: [product_id]
+      properties:
+        product_id:    { type: integer, minimum: 1 }
+        quantity:      { type: integer, minimum: 0, default: 0 }
+        warehouse_id:  { type: integer, minimum: 1, description: "Absent : l'entrepôt le moins rempli" }
+        reorder_level: { type: integer, minimum: 0, default: 10 }
     Warehouse:
       type: object
       properties:

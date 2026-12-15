@@ -194,3 +194,34 @@ def test_plan_b_entre_modeles_si_le_premier_est_surcharge(monkeypatch):
     assert c.chat([{"role": "user", "content": "x"}])["content"] == "ok"
     assert appeles == ["principal", "secours-1"] and c.last_model == "secours-1"
     assert c.state == "closed"                                # une réponse a fini par arriver : pas d'échec compté
+
+
+def test_signature_de_reflexion_gemini_renvoyee_au_modele(headers, use_llm, monkeypatch):
+    """Gemini 3 exige que l'appel d'outil soit renvoyé AVEC sa thought_signature, sinon erreur 400."""
+    sig = {"google": {"thought_signature": "abc123"}}
+
+    class SigLLM(ScriptedLLM):
+        def chat(self, messages, tools_schema=None):
+            out = super().chat(messages, tools_schema)
+            for c in out["tool_calls"]:
+                c["extra_content"] = sig
+            return out
+    fake = SigLLM("get_alerts")
+    monkeypatch.setattr(tools, "_get", lambda *a, **k: ALERTS)
+    use_llm(fake)
+    client.post("/v1/copilot/chat", json={"question": "alertes ?"}, headers=headers())
+    second_call_messages = fake.seen[1][0]
+    assistant = [m for m in second_call_messages if m["role"] == "assistant"][0]
+    assert assistant["tool_calls"][0]["extra_content"] == sig
+
+
+def test_parse_conserve_extra_content():
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"choices": [{"message": {"content": None, "tool_calls": [
+                {"id": "a", "function": {"name": "get_kpis", "arguments": "{}"},
+                 "extra_content": {"google": {"thought_signature": "zz"}}}]}}]}
+    out = OpenAICompatLLM(api_key="k")._parse(R().json())
+    assert out["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "zz"

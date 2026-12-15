@@ -51,7 +51,8 @@ def answer(question: str, history, ctx: Ctx, llm) -> dict:
                         "mode": "llm", "model": getattr(llm, "last_model", llm.model), "tools": used}
             messages.append({"role": "assistant", "content": reply["content"] or "", "tool_calls": [
                 {"id": c["id"], "type": "function",
-                 "function": {"name": c["name"], "arguments": json.dumps(c["arguments"], ensure_ascii=False)}} for c in calls]})
+                 "function": {"name": c["name"], "arguments": json.dumps(c["arguments"], ensure_ascii=False)},
+                 **({"extra_content": c["extra_content"]} if c.get("extra_content") else {})} for c in calls]})
             for c in calls:
                 result = run_tool(c["name"], c["arguments"], ctx)
                 used.append({"name": c["name"], "args": c["arguments"], "ok": "erreur" not in result})

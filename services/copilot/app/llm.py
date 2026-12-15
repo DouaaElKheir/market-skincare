@@ -134,5 +134,8 @@ class OpenAICompatLLM:
                 args = json.loads(c["function"].get("arguments") or "{}")
             except json.JSONDecodeError:
                 args = {}
-            calls.append({"id": c.get("id") or f"call_{len(calls)}", "name": c["function"]["name"], "arguments": args})
+            call = {"id": c.get("id") or f"call_{len(calls)}", "name": c["function"]["name"], "arguments": args}
+            if c.get("extra_content"):                 # Gemini 3 : la « signature de réflexion » doit être renvoyée telle quelle
+                call["extra_content"] = c["extra_content"]
+            calls.append(call)
         return {"content": msg.get("content"), "tool_calls": calls}

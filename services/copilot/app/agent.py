@@ -48,7 +48,7 @@ def answer(question: str, history, ctx: Ctx, llm) -> dict:
             if not calls:
                 M.QUESTIONS.labels("llm").inc()
                 return {"answer": (reply["content"] or "").strip() or "Je n'ai pas de réponse à donner.",
-                        "mode": "llm", "model": llm.model, "tools": used}
+                        "mode": "llm", "model": getattr(llm, "last_model", llm.model), "tools": used}
             messages.append({"role": "assistant", "content": reply["content"] or "", "tool_calls": [
                 {"id": c["id"], "type": "function",
                  "function": {"name": c["name"], "arguments": json.dumps(c["arguments"], ensure_ascii=False)}} for c in calls]})
@@ -60,7 +60,7 @@ def answer(question: str, history, ctx: Ctx, llm) -> dict:
         reply = llm.chat(messages + [{"role": "user", "content": "Réponds maintenant avec ce que tu as."}], None)
         M.QUESTIONS.labels("llm").inc()
         return {"answer": (reply["content"] or "").strip() or "Je n'ai pas pu conclure.", "mode": "llm",
-                "model": llm.model, "tools": used}
+                "model": getattr(llm, "last_model", llm.model), "tools": used}
     except LLMUnavailable as e:
         log.warning("modèle indisponible (%s) -> mode de secours", e.reason)
         return fallback(question, ctx, str(e), used)

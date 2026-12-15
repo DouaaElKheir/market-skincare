@@ -29,6 +29,8 @@ class OpenAICompatLLM:
     def __init__(self, base_url=None, model=None, api_key=None):
         self.base_url = (base_url or config.LLM_BASE_URL).rstrip("/")
         self.model = model or config.LLM_MODEL
+        self.models = [self.model] + [m for m in config.LLM_FALLBACK_MODELS if m != self.model]
+        self.last_model = self.model
         self.api_key = config.LLM_API_KEY if api_key is None else api_key
         self._fails = 0
         self._opened_at = None
@@ -64,38 +66,52 @@ class OpenAICompatLLM:
             M.LLM_ERRORS.labels("circuit").inc()
             raise LLMUnavailable("circuit ouvert : le modèle n'est plus appelé pendant quelques instants", "circuit")
 
-        body = {"model": self.model, "messages": messages, "temperature": 0.2}
+        body = {"messages": messages, "temperature": 0.2}
         if tools:
             body["tools"] = tools
         last = None
-        for attempt in (1, 2):                                     # un seul retry, et seulement sur 429/5xx/timeout
+        # Plan B entre modèles : si le premier est surchargé (503) ou lent, on essaie le suivant avant d'abandonner.
+        for model in self.models:
+            body["model"] = model
+            try:
+                out = self._call(body)
+                self.last_model = model
+                return out
+            except LLMUnavailable as e:
+                last = e
+                log.warning("modèle %s indisponible (%s) -> suivant", model, e.reason)
+                if e.reason in ("no_key", "auth"):
+                    break
+        M.LLM_ERRORS.labels(last.reason).inc()
+        self._record(False)
+        raise last
+
+    def _call(self, body) -> dict:
+        last = None
+        for attempt in (1, 2):                                     # un seul retry, et seulement sur 429
             start = time.perf_counter()
             try:
                 r = httpx.post(self.base_url + "/chat/completions", json=body, timeout=config.LLM_TIMEOUT_S,
                                headers={"Authorization": f"Bearer {self.api_key}"})
                 M.LLM_LATENCY.observe(time.perf_counter() - start)
             except httpx.TimeoutException:
-                last = LLMUnavailable("le modèle n'a pas répondu à temps", "timeout")
-                continue
+                raise LLMUnavailable("le modèle n'a pas répondu à temps", "timeout")
             except httpx.HTTPError as e:
-                last = LLMUnavailable(f"modèle injoignable ({type(e).__name__})", "http")
-                continue
+                raise LLMUnavailable(f"modèle injoignable ({type(e).__name__})", "http")
             if r.status_code == 429:
                 last = LLMUnavailable("quota du modèle atteint", "quota")
                 if attempt == 1:
                     time.sleep(1.0)
                 continue
             if r.status_code >= 500:
-                last = LLMUnavailable(f"le modèle a répondu {r.status_code}", "http")
-                continue
-            if r.status_code in (400, 401, 403, 404):
-                # Clé refusée, modèle inconnu... : inutile de réessayer. On ne journalise JAMAIS la clé.
-                log.error("le modèle refuse la requête : %s %s", r.status_code, r.text[:200])
-                last = LLMUnavailable(f"le modèle refuse la requête ({r.status_code})", "http")
-                break
+                raise LLMUnavailable(f"le modèle a répondu {r.status_code} (surcharge)", "http")
+            if r.status_code in (401, 403):
+                log.error("clé refusée : %s", r.status_code)
+                raise LLMUnavailable(f"clé refusée ({r.status_code})", "auth")
+            if r.status_code >= 400:
+                log.error("le modèle refuse la requête : %s %s", r.status_code, r.text[:200])   # jamais la clé
+                raise LLMUnavailable(f"le modèle refuse la requête ({r.status_code})", "http")
             return self._parse(r.json())
-        M.LLM_ERRORS.labels(last.reason).inc()
-        self._record(False)
         raise last
 
     def _parse(self, data) -> dict:

@@ -173,3 +173,24 @@ def test_reponse_avec_appel_d_outil_est_lue(monkeypatch):
     monkeypatch.setattr(llm_mod.httpx, "post", lambda *a, **k: R())
     out = OpenAICompatLLM(api_key="k").chat([{"role": "user", "content": "x"}])
     assert out["tool_calls"] == [{"id": "a", "name": "get_kpis", "arguments": {}}]
+
+
+def test_plan_b_entre_modeles_si_le_premier_est_surcharge(monkeypatch):
+    appeles = []
+
+    class R:
+        def __init__(self, code):
+            self.status_code, self.text = code, ""
+
+        def json(self):
+            return {"choices": [{"message": {"content": "ok", "tool_calls": None}}]}
+
+    def post(url, json=None, **k):
+        appeles.append(json["model"])
+        return R(503 if json["model"] == "principal" else 200)
+    monkeypatch.setattr(llm_mod.httpx, "post", post)
+    monkeypatch.setattr(config, "LLM_FALLBACK_MODELS", ["secours-1", "secours-2"])
+    c = OpenAICompatLLM(model="principal", api_key="k")
+    assert c.chat([{"role": "user", "content": "x"}])["content"] == "ok"
+    assert appeles == ["principal", "secours-1"] and c.last_model == "secours-1"
+    assert c.state == "closed"                                # une réponse a fini par arriver : pas d'échec compté

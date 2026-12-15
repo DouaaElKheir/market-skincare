@@ -301,6 +301,10 @@ const LOADERS = {
   async logistics() {
     await Promise.all([
       load('warehouses', () => api('warehouses')),
+      load('toShip', async () => {                                   // commandes payées ou en préparation
+        const [prep, paid] = await Promise.all([api('orders?status=PREPARING&limit=15'), api('orders?status=PAID&limit=15')]);
+        return [...prep, ...paid];
+      }),
       load('lakeFill', () => prom('lake_warehouse_fill_ratio')),
       load('lakeAge', () => prom('time() - lake_last_success_timestamp_seconds')),
       load('lakeQuality', () => prom('lake_quality_valid_ratio')),
@@ -432,7 +436,18 @@ function viewLogistics() {
   const q = (S.data.lakeQuality || []).sort((a, b) => a.value - b.value).slice(0, 4)
     .map(x => `<span class="pill ${x.value < 0.95 ? 'p-warn' : 'p-ok'}">${esc(x.metric.table)} ${(x.value * 100).toFixed(1)} %</span>`).join(' ');
   const quar = (S.data.lakeQuarantine || []).filter(x => x.value > 0).map(x => `${esc(x.metric.table)} : ${x.value}`).join(' · ');
-  return `<div class="card"><h2>Entrepôts — taux de remplissage (stock ÷ capacité)</h2>${errBox('warehouses')}
+  const canShip = has('admin', 'logistics');
+  const ship = (S.data.toShip || []).map(o => {
+    const [label, tone] = STATUS[o.status] || [o.status, 'grey'];
+    const next = o.status === 'PAID' ? ['PREPARING', 'Préparer'] : ['DELIVERED', 'Marquer livrée'];
+    return `<tr><td class="mono">#${o.id}</td><td><b>${esc(o.customer_name)}</b></td><td class="mono">${EUR(o.total_cents)}</td>
+      <td><span class="pill p-${tone}">${label}</span></td>
+      <td style="text-align:right">${canShip ? `<button class="btn sm ${o.status === 'PREPARING' ? 'pri' : ''}" data-act="ship" data-id="${o.id}" data-to="${next[0]}">${next[1]}</button>` : ''}</td></tr>`;
+  }).join('');
+  const shipCard = `<div class="card"><h2>Livraisons — commandes à traiter</h2>${errBox('toShip')}
+    <div class="scroll"><table class="tbl"><thead><tr><th>Référence</th><th>Client</th><th>Montant</th><th>Statut</th><th></th></tr></thead><tbody>${ship || '<tr><td colspan="5" class="sub">Aucune commande à traiter.</td></tr>'}</tbody></table></div>
+    <p class="sub">Chaque étape (payée → en préparation → livrée) est publiée dans Kafka (événement <span class="mono">delivery_updated</span>). ${canShip ? '' : 'Votre rôle ne peut pas modifier le statut des commandes.'}</p></div>`;
+  return `${shipCard}<div class="card"><h2>Entrepôts — taux de remplissage (stock ÷ capacité)</h2>${errBox('warehouses')}
     <div class="scroll"><table class="tbl"><thead><tr><th>Entrepôt</th><th>Remplissage (API Stock)</th><th></th><th>Unités / capacité</th><th>Data Lake</th><th>Statut</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="sub">Alerte au-dessus de 90 %. ${has('admin', 'logistics') ? 'Votre rôle peut modifier le stock.' : 'Votre rôle ne peut pas modifier le stock.'}</p>
     ${has('admin', 'logistics') ? '<div class="row" style="margin-top:8px"><button class="btn" data-act="stock-edit">Modifier le stock d’un produit</button></div>' : ''}</div>
@@ -478,7 +493,7 @@ function viewObs() {
 function viewAccess() {
   const ru = (S.data.users || []).map(u => `<tr><td class="mono">${esc(u.email)}</td><td>${u.roles.map(x => `<span class="pill p-info">${esc(x)}</span>`).join(' ')}</td><td>${u.is_active ? '<span class="pill p-ok">actif</span>' : '<span class="pill p-grey">inactif</span>'}</td></tr>`).join('');
   // Matrice = celle appliquée par les services (require_role dans chaque routeur)
-  const feats = [['Lire le catalogue','1111'],['Créer / modifier / supprimer un produit','1100'],['Lire les commandes','1011'],['Créer une commande','1000'],['Lire les entrepôts','1011'],['Modifier le stock','1001'],['Gérer utilisateurs et rôles','1000']];
+  const feats = [['Lire le catalogue','1111'],['Créer / modifier / supprimer un produit','1100'],['Lire les commandes','1011'],['Créer une commande','1000'],['Lire les entrepôts','1011'],['Modifier le stock','1001'],['Changer le statut de livraison','1001'],['Gérer utilisateurs et rôles','1000']];
   const m = feats.map(([n, v]) => `<tr><td>${n}</td>${[...v].map(c => `<td style="text-align:center">${c === '1' ? '<span class="pill p-ok">oui</span>' : '<span style="color:#9CA3AF">—</span>'}</td>`).join('')}</tr>`).join('');
   return `<div class="grid two" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)">
     <div class="card"><h2>Matrice des droits</h2><div class="scroll"><table class="tbl"><thead><tr><th>Action</th><th>admin</th><th>catalog_<wbr>manager</th><th>analyst</th><th>logistics</th></tr></thead><tbody>${m}</tbody></table></div>
@@ -626,6 +641,10 @@ document.addEventListener('click', async ev => {
     }
     else if (a === 'new-order') { S.modal = { kind: 'order', customer: '1', product: '', qty: '1' }; S.errors = {}; render(); }
     else if (a === 'order') { S.modal = { kind: 'order-detail', order: await api('orders/' + id) }; render(); }
+    else if (a === 'ship') {
+      const o = await api('orders/' + id + '/status', { method: 'PATCH', body: JSON.stringify({ status: b.dataset.to }) });
+      toast(`Commande #${o.id} : ${(STATUS[o.status] || [o.status])[0]}`); await refresh();
+    }
     else if (a === 'stock-edit') { S.modal = { kind: 'stock', product: '', qty: '' }; S.errors = {}; render(); }
     else if (a === 'new-user') { S.modal = { kind: 'user', email: '', password: '', role: 'analyst' }; S.errors = {}; render(); }
   } catch (e) { toast(e.message, true); }

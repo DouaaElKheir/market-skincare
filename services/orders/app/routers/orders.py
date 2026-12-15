@@ -8,12 +8,13 @@ from app import db
 from app.clients import services
 from app.clients.resilience import ServiceUnavailable
 from app.repositories import orders_repository as repo
-from app.schemas import Order, OrderRequest, OrderSummary, ProductUsage
+from app.schemas import Order, OrderRequest, OrderSummary, ProductUsage, StatusUpdate
 from app.security import require_role
-from app.services import saga
+from app.services import delivery, saga
 
 READ_ORDERS = require_role("admin", "analyst", "logistics", "service_account")
 CREATE_ORDER = require_role("admin", "service_account")
+MANAGE_DELIVERY = require_role("admin", "logistics")
 
 router = APIRouter(prefix="/v1")
 
@@ -70,3 +71,15 @@ def get_order(order_id: int):
     if order is None:
         raise HTTPException(404, f"Commande {order_id} introuvable")
     return order
+
+
+@router.patch("/orders/{order_id}/status", response_model=Order)
+def update_status(order_id: int, body: StatusUpdate, user: dict = Depends(MANAGE_DELIVERY)):
+    """Livraison : PAID -> PREPARING -> DELIVERED. Publie « delivery_updated » dans Kafka (topic deliveries)."""
+    try:
+        delivery.advance(order_id, body.status, user)
+    except delivery.NotFoundError as e:
+        raise HTTPException(404, str(e))
+    except delivery.ConflictError as e:
+        raise HTTPException(409, str(e))
+    return _load(order_id)

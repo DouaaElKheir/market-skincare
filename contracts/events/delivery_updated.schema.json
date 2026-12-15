@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "delivery_updated",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "type": "string"
+    },
+    "event_time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "order_id": {
+      "type": "integer"
+    },
+    "customer_id": {
+      "type": "integer"
+    },
+    "old_status": {
+      "type": "string",
+      "enum": [
+        "PAID",
+        "PREPARING"
+      ]
+    },
+    "new_status": {
+      "type": "string",
+      "enum": [
+        "PREPARING",
+        "DELIVERED"
+      ]
+    },
+    "updated_by": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "event_time",
+    "source",
+    "version",
+    "order_id",
+    "customer_id",
+    "old_status",
+    "new_status"
+  ],
+  "examples": [
+    {
+      "event_id": "6f1c…",
+      "event_type": "delivery_updated",
+      "event_time": "2026-12-15T14:02:11.120Z",
+      "source": "orders",
+      "version": 1,
+      "order_id": 5025,
+      "customer_id": 1,
+      "old_status": "PREPARING",
+      "new_status": "DELIVERED",
+      "updated_by": "logistics@market.test"
+    }
+  ]
+}

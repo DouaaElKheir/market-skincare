@@ -13,7 +13,7 @@ Les commandes, mouvements de stock et clics doivent alimenter des chiffres et de
 | Publication | Synchrone (bloquante) · **asynchrone** · pattern Outbox | **Asynchrone, après validation en base** : une panne de Kafka ne bloque pas la vente. Outbox noté comme évolution. |
 
 ## Décision
-- 3 topics de 3 partitions : `orders` (clé customer_id), `stock` (clé warehouse_id), `clicks` (clé session_id) → l'ordre est garanti pour une même clé.
+- 4 topics de 3 partitions : `orders` (clé customer_id), `stock` (clé warehouse_id), `deliveries` (clé order_id), `clicks` (clé session_id) → l'ordre est garanti pour une même clé.
 - Format commun des messages : event_id, event_type, event_time, source, version (JSON Schema dans contracts/events).
 - Spark : fenêtres de **30 s** ; watermark **1 min** (commandes) et **30 s** (clics) ; fenêtre de session de 2 min pour les paniers abandonnés ; checkpoint par requête.
 - **Exactly-once** = producteur idempotent (acks=all) + checkpoint Spark + écritures idempotentes (UPSERT, clé unique des alertes). Vérifié : écart de comptage = 0 après arrêt / reprise.

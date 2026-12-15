@@ -1,6 +1,6 @@
 """Modèles Pydantic : copie fidèle du contrat contracts/openapi/orders.yaml."""
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -30,6 +30,10 @@ class Order(BaseModel):
     total_cents: int
     created_at: datetime
     items: List[OrderItem]
+
+
+class StatusUpdate(BaseModel):
+    status: Literal["PREPARING", "DELIVERED"]
 
 
 class ProductUsage(BaseModel):

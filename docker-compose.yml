@@ -240,7 +240,7 @@ services:
       interval: 10s
       retries: 12
 
-  kafka-init:                 # crée les 3 topics au démarrage, puis s'arrête
+  kafka-init:                 # crée les 4 topics au démarrage, puis s'arrête
     image: apache/kafka:3.9.0
     container_name: market-kafka-init
     depends_on:
@@ -249,7 +249,7 @@ services:
     entrypoint: ["/bin/bash", "-c"]
     command:
       - |
-        for t in orders stock clicks; do
+        for t in orders stock deliveries clicks; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
             --topic $$t --partitions 3 --replication-factor 1
         done

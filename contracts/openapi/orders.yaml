@@ -67,8 +67,34 @@ paths:
         "200": { description: Trouvée, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
         "404": { description: Introuvable, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
+  /v1/orders/{order_id}/status:
+    patch:
+      summary: Faire avancer la livraison (PAID -> PREPARING -> DELIVERED) — rôles admin et logistics
+      description: |
+        Une seule étape à la fois, dans l'ordre. Publie l'événement Kafka `delivery_updated`
+        (topic `deliveries`, clé = order_id) une fois le statut écrit en base.
+      parameters:
+        - { name: order_id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StatusUpdate" }
+      responses:
+        "200": { description: Commande mise à jour, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "401": { description: Jeton absent ou invalide }
+        "403": { description: Rôle insuffisant (il faut admin ou logistics) }
+        "404": { description: Commande introuvable, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: Étape impossible (par ex. livrer une commande non préparée), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: Statut demandé invalide }
+
 components:
   schemas:
+    StatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [PREPARING, DELIVERED] }
     ProductUsage:
       type: object
       properties:

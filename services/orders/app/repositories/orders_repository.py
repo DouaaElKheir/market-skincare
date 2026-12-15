@@ -29,6 +29,13 @@ def set_status(conn, order_id, status):
     conn.execute("UPDATE orders.orders SET status = %s WHERE id = %s", (status, order_id))
 
 
+def transition(conn, order_id, current, new):
+    """Change le statut SEULEMENT si la commande est encore dans l'état attendu (UPDATE conditionnel :
+    deux clics simultanés ne peuvent pas passer deux fois la même étape). Renvoie la ligne, ou None."""
+    return conn.execute("""UPDATE orders.orders SET status = %s WHERE id = %s AND status = %s
+                           RETURNING id, customer_id""", (new, order_id, current)).fetchone()
+
+
 def get(conn, order_id):
     order = conn.execute(f"""SELECT {ORDER_COLUMNS} FROM orders.orders o
                              JOIN orders.customers c ON c.id = o.customer_id

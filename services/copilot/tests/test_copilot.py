@@ -286,3 +286,13 @@ def test_sante_signale_disjoncteurs_et_chaos(monkeypatch):
     monkeypatch.setattr(tools, "_prom", fake_prom)
     out = tools.run_tool("get_service_health", {}, tools.Ctx("t", "u", ["admin"]))
     assert out["disjoncteurs_ouverts"] == ["inventory"] and out["pannes_simulees_mode_chaos"] == ["inventory (errors)"]
+
+
+def test_le_modele_sait_ce_que_le_role_ne_peut_pas_verifier(headers, use_llm):
+    fake = ScriptedLLM()
+    use_llm(fake)
+    client.post("/v1/copilot/chat", json={"question": "comment vont les services ?"}, headers=headers(["logistics"]))
+    system = fake.seen[0][0][0]["content"]
+    assert "n'a PAS accès à : get_service_health" in system and "JAMAIS que tout va bien" in system
+    client.post("/v1/copilot/chat", json={"question": "comment vont les services ?"}, headers=headers(["admin"]))
+    assert "n'a PAS accès" not in fake.seen[-1][0][0]["content"]

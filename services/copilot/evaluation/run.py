@@ -14,7 +14,7 @@ import sys
 import time
 from collections import defaultdict
 
-from app import agent
+from app import agent, tools
 from app.llm import OpenAICompatLLM
 from app.tools import Ctx
 from evaluation import fixtures, scoring
@@ -55,7 +55,9 @@ def main():
             print(f"  {case['id']} : modèle indisponible, nouvel essai dans 20 s…", file=sys.stderr)
             time.sleep(20)
             res, dur = run_case(case, llm)
-        sc = scoring.score(case, res, fixtures.outputs(res.get("tools", [])))
+        # Sources = ce que le modèle a lu : résultats d'outils + descriptions des outils (ex. « 3 fois le seuil »)
+        seen = fixtures.outputs(res.get("tools", [])) + [t.description for t in tools.TOOLS]
+        sc = scoring.score(case, res, seen)
         rows.append((case, res, dur, sc))
         print(f"{'✓' if sc['ok'] else '✗'} {case['id']:3} {dur:5.1f} s  {', '.join(sc['used']) or '(aucun outil)'}", file=sys.stderr)
 

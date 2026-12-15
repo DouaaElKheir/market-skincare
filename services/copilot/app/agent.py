@@ -11,7 +11,7 @@ import unicodedata
 
 from app import config, observability_metrics as M
 from app.llm import LLMUnavailable
-from app.tools import Ctx, run_tool, schemas, short
+from app.tools import TOOLS, Ctx, run_tool, schemas, short, tools_for
 
 log = logging.getLogger("copilot.agent")
 
@@ -50,8 +50,20 @@ def _clean_history(history):
     return out
 
 
+def _system(roles) -> str:
+    """Le modèle doit savoir ce qu'il NE PEUT PAS vérifier pour ce rôle : sinon il conclut « tout va bien » sans preuve
+    (constaté par l'évaluation, cas D1)."""
+    missing = [t for t in TOOLS if t not in tools_for(roles)]
+    if not missing:
+        return SYSTEM
+    lst = "; ".join(f"{t.name} ({t.description.split('.')[0].split(':')[0].lower()})" for t in missing)
+    return (SYSTEM + f"\n- Le rôle de l'utilisateur ({', '.join(roles)}) n'a PAS accès à : {lst}. Si la question porte là-dessus, "
+            "dis simplement que son rôle ne donne pas accès à cette information et à qui s'adresser (un admin ou un analyste). "
+            "Ne conclus JAMAIS que tout va bien sur un sujet que tu n'as pas pu vérifier avec un outil.")
+
+
 def answer(question: str, history, ctx: Ctx, llm) -> dict:
-    messages = [{"role": "system", "content": SYSTEM}, *_clean_history(history), {"role": "user", "content": question}]
+    messages = [{"role": "system", "content": _system(ctx.roles)}, *_clean_history(history), {"role": "user", "content": question}]
     used, actions = [], []
     try:
         for _ in range(config.MAX_TOOL_ROUNDS):

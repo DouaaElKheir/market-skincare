@@ -45,6 +45,7 @@ DOCS = {
     ("consumption", "top_products"): ("Les 20 produits qui rapportent le plus, avec leur note", "curated fact_order_lines + dim_product", "Équipe Data", "non"),
     ("consumption", "warehouse_fill_rate"): ("Remplissage des entrepôts, alerte au-dessus de 90 %", "curated warehouse_fill", "Équipe Logistique", "non"),
     ("consumption", "delivery_lead_times"): ("Délais moyens de préparation et de livraison par jour", "curated fact_deliveries", "Équipe Logistique", "non"),
+    ("consumption", "stockout_forecast"): ("Prévision de rupture : rythme de vente, jours restants, date estimée et risque par produit", "curated fact_order_lines + stock_current", "Équipe Logistique", "non"),
     ("consumption", "warehouse_fill_history"): ("Historique horaire du remplissage", "curated warehouse_fill", "Équipe Logistique", "non"),
 }
 

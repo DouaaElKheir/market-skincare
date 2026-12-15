@@ -58,4 +58,12 @@ IVY_DIR = os.getenv("IVY_DIR", "/opt/ivy")
 LAKE_PSEUDO_KEY = os.getenv("LAKE_PSEUDO_KEY", "")
 PUSHGATEWAY_URL = os.getenv("PUSHGATEWAY_URL", "")            # ex. pushgateway:9091 ; vide = pas de métriques
 FILL_ALERT_THRESHOLD = float(os.getenv("FILL_ALERT_THRESHOLD", "0.9"))   # alerte entrepôt plein au-dessus de 90 %
+
+# --- Prévision de rupture de stock : rythme de vente lissé (les ventes récentes comptent plus que les anciennes)
+FORECAST_WINDOW_DAYS = int(os.getenv("FORECAST_WINDOW_DAYS", "28"))          # on regarde les 28 derniers jours de ventes
+FORECAST_HALF_LIFE_DAYS = float(os.getenv("FORECAST_HALF_LIFE_DAYS", "7"))   # une vente vieille de 7 jours compte moitié moins
+FORECAST_TOP_N = int(os.getenv("FORECAST_TOP_N", "15"))                      # produits à risque envoyés à l'interface
+RISK_CRITICAL_DAYS = 3        # rupture dans 3 jours ou moins : CRITIQUE
+RISK_HIGH_DAYS = 7            # dans 7 jours ou moins : ELEVE
+RISK_MEDIUM_DAYS = 14         # dans 14 jours ou moins : MOYEN
 PIPELINE_INTERVAL = int(os.getenv("LAKE_PIPELINE_INTERVAL", "600"))      # le pipeline tourne toutes les 10 min

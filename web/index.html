@@ -306,10 +306,13 @@ const LOADERS = {
         return [...prep, ...paid];
       }),
       load('lakeFill', () => prom('lake_warehouse_fill_ratio')),
+      load('forecast', () => prom('lake_stockout_days_left')),
+      load('forecastCounts', () => prom('lake_stockout_products')),
       load('lakeAge', () => prom('time() - lake_last_success_timestamp_seconds')),
       load('lakeQuality', () => prom('lake_quality_valid_ratio')),
       load('lakeQuarantine', () => prom('lake_quarantine_rows'))
     ]);
+    if (S.data.forecast) await productNames(S.data.forecast.map(x => +x.metric.product_id));
   },
   async observability() {
     await Promise.all([
@@ -447,7 +450,19 @@ function viewLogistics() {
   const shipCard = `<div class="card"><h2>Livraisons — commandes à traiter</h2>${errBox('toShip')}
     <div class="scroll"><table class="tbl"><thead><tr><th>Référence</th><th>Client</th><th>Montant</th><th>Statut</th><th></th></tr></thead><tbody>${ship || '<tr><td colspan="5" class="sub">Aucune commande à traiter.</td></tr>'}</tbody></table></div>
     <p class="sub">Chaque étape (payée → en préparation → livrée) est publiée dans Kafka (événement <span class="mono">delivery_updated</span>). ${canShip ? '' : 'Votre rôle ne peut pas modifier le statut des commandes.'}</p></div>`;
-  return `${shipCard}<div class="card"><h2>Entrepôts — taux de remplissage (stock ÷ capacité)</h2>${errBox('warehouses')}
+  const RISK = { CRITIQUE: ['Critique', 'bad'], ELEVE: ['Élevé', 'warn'], MOYEN: ['Moyen', 'info'] };
+  const fcRows = [...(S.data.forecast || [])].sort((a, b) => a.value - b.value).map(x => {
+    const m = x.metric, [label, tone] = RISK[m.risk] || [m.risk, 'grey'];
+    return `<tr><td><b>${esc(S.names[m.product_id] || 'Produit #' + m.product_id)}</b> <span class="mono" style="color:var(--mut)">#${m.product_id}</span></td>
+      <td class="mono">${m.available}</td><td class="mono">${Number(m.daily_rate).toLocaleString('fr-FR')} / j</td>
+      <td class="mono"><b>${x.value.toLocaleString('fr-FR')} j</b></td><td><span class="pill p-${tone}">${label}</span></td></tr>`;
+  }).join('');
+  const fcN = Object.fromEntries((S.data.forecastCounts || []).map(x => [x.metric.risk, x.value]));
+  const fcCard = `<div class="card"><h2>Prévision de rupture de stock — produits les plus menacés</h2>${errBox('forecast')}
+    <div class="row" style="gap:6px;margin-bottom:8px">${['CRITIQUE', 'ELEVE', 'MOYEN'].map(k => `<span class="pill p-${RISK[k][1]}">${RISK[k][0]} : ${NUM(fcN[k] || 0)} produit(s)</span>`).join(' ')}</div>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Produit</th><th>Disponible</th><th>Ventes</th><th>Rupture dans</th><th>Risque</th></tr></thead><tbody>${fcRows || '<tr><td colspan="5" class="sub">Aucun produit menacé pour l’instant (ou pipeline du lac pas encore passé).</td></tr>'}</tbody></table></div>
+    <p class="sub">Rythme de vente = moyenne des 28 derniers jours où une vente compte deux fois moins toutes les 7 jours ; jours restants = stock disponible ÷ rythme. Calculé par le Data Lake (consumption.stockout_forecast).</p></div>`;
+  return `${shipCard}${fcCard}<div class="card"><h2>Entrepôts — taux de remplissage (stock ÷ capacité)</h2>${errBox('warehouses')}
     <div class="scroll"><table class="tbl"><thead><tr><th>Entrepôt</th><th>Remplissage (API Stock)</th><th></th><th>Unités / capacité</th><th>Data Lake</th><th>Statut</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="sub">Alerte au-dessus de 90 %. ${has('admin', 'logistics') ? 'Votre rôle peut modifier le stock.' : 'Votre rôle ne peut pas modifier le stock.'}</p>
     ${has('admin', 'logistics') ? '<div class="row" style="margin-top:8px"><button class="btn" data-act="stock-edit">Modifier le stock d’un produit</button></div>' : ''}</div>

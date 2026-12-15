@@ -35,6 +35,10 @@ def main():
                                             (F.col("revenue_cents") / 100).alias("ca_euros"),
                                             "avg_review_rating", "n_reviews").show(5, truncate=30)
 
+    print("=== consumption/stockout_forecast : les produits qui seront en rupture le plus vite")
+    t("consumption", "stockout_forecast").filter("risk in ('CRITIQUE', 'ELEVE')") \
+        .orderBy("days_left").select("product_id", "available", "daily_rate", "days_left", "stockout_date", "risk").show(5)
+
     print("=== consumption/sales_by_skin_type : ce que chaque type de peau achète (top 2 par type)")
     from pyspark.sql import Window
     w = Window.partitionBy("skin_type").orderBy(F.desc("revenue_cents"))

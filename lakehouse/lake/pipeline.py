@@ -37,6 +37,15 @@ def push_metrics(m: dict) -> None:
         rejected.labels(table).set(q["rejected"])
     for w in m["fill"]:
         fill.labels(w["warehouse"]).set(w["fill_rate"])
+    fc = m.get("forecast") or {}
+    n_risk = g("lake_stockout_products", "Produits par niveau de risque de rupture", ["risk"])
+    days = g("lake_stockout_days_left", "Jours avant rupture des produits les plus menacés",
+             ["product_id", "warehouse_id", "risk", "available", "daily_rate"])
+    for risk, n in (fc.get("counts") or {}).items():
+        n_risk.labels(risk).set(n)
+    for p in fc.get("top") or []:
+        days.labels(str(p["product_id"]), str(p["warehouse_id"]), p["risk"], str(p["available"]),
+                    f"{p['daily_rate']:.2f}").set(p["days_left"])
     g("lake_last_success_timestamp_seconds", "Heure de la dernière exécution réussie").set_to_current_time()
     push_to_gateway(config.PUSHGATEWAY_URL, job="lake_pipeline", registry=reg)
 
@@ -45,7 +54,7 @@ def run_once(spark=None) -> dict:
     own = spark is None
     spark = spark or get_spark("lake-pipeline")
     run_id = str(uuid.uuid4())
-    m = {"run_id": run_id, "durations": {}, "rows": {}, "quality": {}, "fill": [], "alerts": []}
+    m = {"run_id": run_id, "durations": {}, "rows": {}, "quality": {}, "fill": [], "alerts": [], "forecast": {}}
     print(f"=== Pipeline du lac — tour {run_id[:8]} — {datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC")
 
     def step(name, fn):
@@ -67,7 +76,7 @@ def run_once(spark=None) -> dict:
         m["rows"][("staging", r.table)] = r.n_valid
     m["rows"].update({("curated", t): n for t, n in cur["counts"].items()})
     m["rows"].update({("consumption", t): n for t, n in cons["counts"].items()})
-    m["fill"], m["alerts"] = cons["fill"], cons["alerts"]
+    m["fill"], m["alerts"], m["forecast"] = cons["fill"], cons["alerts"], cons["forecast"]
     step("catalogue", lambda: catalog.run(spark, m["quality"]))
 
     print(f"\n{'Contrôle qualité':22} {'Lignes':>8} {'Acceptées':>10} {'Quarantaine':>12}   Règles échouées")

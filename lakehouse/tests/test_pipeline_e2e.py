@@ -99,6 +99,11 @@ def test_pipeline_complet(spark, lake, tmp_path, monkeypatch):
     d1 = storage.read(spark, config.path("curated", "fact_deliveries")).filter("order_id = 1").first()
     assert d1.delivery_status == "DELIVERED" and abs(d1.hours_to_deliver - 2.0) < 0.02
     assert storage.read(spark, config.path("consumption", "delivery_lead_times")).count() >= 1
+    # prévision de rupture : une ligne par produit en stock, et les produits menacés partent vers Prometheus
+    fc = storage.read(spark, config.path("consumption", "stockout_forecast"))
+    assert fc.count() == storage.read(spark, config.path("curated", "stock_current")).count()
+    assert sum(m["forecast"]["counts"].values()) == fc.count()
+    assert all(p["risk"] in ("CRITIQUE", "ELEVE") for p in m["forecast"]["top"])
     # catalogue publié
     cat = json.loads((lake / "consumption" / "catalogue" / "catalogue.json").read_text())
     tables = {(t["zone"], t["table"]) for t in cat["tables"]}
@@ -127,10 +132,15 @@ def test_metriques_envoyees_au_pushgateway(monkeypatch):
                         lambda url, job, registry: sent.update(url=url, job=job, text=prometheus_client.generate_latest(registry).decode()))
     pipeline.push_metrics({"durations": {"staging": 12.5}, "rows": {("curated", "dim_product"): 2419},
                            "quality": {"orders": {"valid_ratio": 0.998, "rejected": 11}},
-                           "fill": [{"warehouse": "Entrepôt Lille", "fill_rate": 0.951}]})
+                           "fill": [{"warehouse": "Entrepôt Lille", "fill_rate": 0.951}],
+                           "forecast": {"counts": {"CRITIQUE": 2, "OK": 5},
+                                        "top": [{"product_id": 7, "warehouse_id": 3, "risk": "CRITIQUE", "available": 4,
+                                                 "daily_rate": 1.26, "days_left": 3.2}]}})
     assert sent["job"] == "lake_pipeline"
     t = sent["text"]
     assert 'lake_warehouse_fill_ratio{warehouse="Entrepôt Lille"} 0.951' in t
     assert 'lake_quarantine_rows{table="orders"} 11.0' in t
     assert 'lake_stage_duration_seconds{stage="staging"} 12.5' in t
+    assert 'lake_stockout_products{risk="CRITIQUE"} 2.0' in t
+    assert 'lake_stockout_days_left{available="4",daily_rate="1.26",product_id="7",risk="CRITIQUE",warehouse_id="3"} 3.2' in t
     assert "lake_last_success_timestamp_seconds" in t

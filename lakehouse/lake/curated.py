@@ -5,6 +5,7 @@
 - fact_order_lines : une ligne par produit commandé, avec la commande, le client et le produit
 - stock_current    : le stock actuel de chaque produit = photo de la base + événements Kafka plus récents
 - warehouse_fill   : le remplissage de chaque entrepôt (stock ÷ capacité)
+- fact_deliveries  : une ligne par commande suivie en livraison : quand elle a été préparée puis livrée, et les délais
 
 Contrôle de cohérence entre sources : une ligne de commande dont le produit n'existe pas dans le catalogue
 (ou le client n'existe pas) part en quarantaine.
@@ -93,6 +94,26 @@ def warehouse_fill(spark: SparkSession, stock: DataFrame) -> DataFrame:
             .withColumn("is_alert", F.col("fill_rate") > F.lit(config.FILL_ALERT_THRESHOLD)))
 
 
+def fact_deliveries(spark: SparkSession) -> DataFrame:
+    """Une ligne par commande : événements delivery_updated (Kafka) + date de création de la commande (base).
+
+    prepared_at / delivered_at : heure de la première étape PREPARING / DELIVERED (null tant qu'elle n'a pas eu lieu).
+    Délais en heures : commande -> préparation, puis préparation -> livraison.
+    """
+    steps = st(spark, "events_deliveries").groupBy("order_id").agg(
+        F.max("customer_id").alias("customer_id"),
+        F.min(F.when(F.col("new_status") == "PREPARING", F.col("event_time"))).alias("prepared_at"),
+        F.min(F.when(F.col("new_status") == "DELIVERED", F.col("event_time"))).alias("delivered_at"))
+    orders = st(spark, "orders").select(F.col("id").alias("order_id"), F.col("created_at").alias("order_created"))
+    hours = lambda a, b: F.round((F.col(b).cast("long") - F.col(a).cast("long")) / 3600, 2)
+    return (steps.join(orders, "order_id", "left")
+            .withColumn("hours_to_prepare", hours("order_created", "prepared_at"))
+            .withColumn("hours_to_deliver", hours("prepared_at", "delivered_at"))
+            .withColumn("delivery_status", F.when(F.col("delivered_at").isNotNull(), "DELIVERED").otherwise("PREPARING"))
+            .select("order_id", "customer_id", "order_created", "prepared_at", "delivered_at",
+                    "hours_to_prepare", "hours_to_deliver", "delivery_status"))
+
+
 def run(spark: SparkSession, run_id: str) -> dict:
     products, customers = dim_product(spark), dim_customer(spark)
     counts = {"dim_product": storage.overwrite(products, config.path("curated", "dim_product")),
@@ -102,4 +123,6 @@ def run(spark: SparkSession, run_id: str) -> dict:
     stock = stock_current(spark)
     counts["stock_current"] = storage.overwrite(stock, config.path("curated", "stock_current"))
     counts["warehouse_fill"] = storage.overwrite(warehouse_fill(spark, stock), config.path("curated", "warehouse_fill"))
+    if storage.exists(spark, config.path("staging", "events_deliveries")):
+        counts["fact_deliveries"] = storage.overwrite(fact_deliveries(spark), config.path("curated", "fact_deliveries"))
     return {"counts": counts, "quality": res}

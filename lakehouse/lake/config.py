@@ -35,7 +35,7 @@ DATABASE_URL = os.getenv("LAKE_DATABASE_URL", "postgresql://lake_reader:changeme
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://mongo:27017")
 MONGO_DB = os.getenv("MONGO_DB", "market")
 KAFKA_BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
-KAFKA_TOPICS = os.getenv("KAFKA_TOPICS", "orders,stock,clicks")
+KAFKA_TOPICS = os.getenv("KAFKA_TOPICS", "orders,stock,deliveries,clicks")
 KAGGLE_DIR = os.getenv("KAGGLE_DIR", "/data/kaggle")
 
 # Tables PostgreSQL copiées dans le lac. Le schéma auth (mots de passe hachés) est volontairement exclu.

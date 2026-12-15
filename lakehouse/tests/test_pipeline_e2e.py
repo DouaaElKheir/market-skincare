@@ -55,6 +55,16 @@ def test_pipeline_complet(spark, lake, tmp_path, monkeypatch):
                                 "topic string, key string, value string, partition int, offset long, timestamp timestamp") \
                .withColumn("key", F.col("key").cast("binary")).withColumn("value", F.col("value").cast("binary"))
     storage.append(extract.kafka_to_raw(src), config.path("raw", "kafka", "events"))
+    # Deux événements de livraison sur de vraies commandes du seed : la commande 1 préparée puis livrée
+    prep, deliv = datetime.now(timezone.utc) - timedelta(hours=3), datetime.now(timezone.utc) - timedelta(hours=1)
+    dev = lambda eid, old, new, t: json.dumps({"event_id": eid, "event_type": "delivery_updated", "event_time": t.isoformat(),
+                                               "source": "orders", "version": 1, "order_id": 1, "customer_id": 1,
+                                               "old_status": old, "new_status": new})
+    dsrc = spark.createDataFrame([("deliveries", "1", dev("dl-1", "PAID", "PREPARING", prep), 0, 1, prep),
+                                  ("deliveries", "1", dev("dl-2", "PREPARING", "DELIVERED", deliv), 0, 2, deliv)],
+                                 "topic string, key string, value string, partition int, offset long, timestamp timestamp") \
+                .withColumn("key", F.col("key").cast("binary")).withColumn("value", F.col("value").cast("binary"))
+    storage.append(extract.kafka_to_raw(dsrc), config.path("raw", "kafka", "events"))
 
     m = pipeline.run_once(spark)
 
@@ -85,10 +95,14 @@ def test_pipeline_complet(spark, lake, tmp_path, monkeypatch):
     assert total_lake == fact.filter("is_paid").agg(F.sum("line_total_cents")).first()[0]
     top = storage.read(spark, config.path("consumption", "top_products"))
     assert top.count() == 20
+    # livraisons : la commande 1 apparaît, livrée, avec ses délais
+    d1 = storage.read(spark, config.path("curated", "fact_deliveries")).filter("order_id = 1").first()
+    assert d1.delivery_status == "DELIVERED" and abs(d1.hours_to_deliver - 2.0) < 0.02
+    assert storage.read(spark, config.path("consumption", "delivery_lead_times")).count() >= 1
     # catalogue publié
     cat = json.loads((lake / "consumption" / "catalogue" / "catalogue.json").read_text())
     tables = {(t["zone"], t["table"]) for t in cat["tables"]}
-    assert ("curated", "fact_order_lines") in tables and len(tables) >= 25
+    assert ("curated", "fact_order_lines") in tables and ("consumption", "delivery_lead_times") in tables and len(tables) >= 28
     md = (lake / "consumption" / "catalogue" / "catalogue.md").read_text()
     assert "pseudonymisé" in md and "## Zone consumption" in md
 

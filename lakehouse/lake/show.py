@@ -18,7 +18,7 @@ def main():
     print("=== quarantine : les lignes rejetées au dernier passage, et pourquoi")
     q = None
     for name in ["customers", "orders", "order_items", "stock", "catalog", "reviews", "events_orders", "events_stock",
-                 "events_clicks", "fact_order_lines"]:
+                 "events_deliveries", "events_clicks", "fact_order_lines"]:
         p = config.path("quarantine", name)
         if storage.exists(spark, p):
             df = storage.read(spark, p)

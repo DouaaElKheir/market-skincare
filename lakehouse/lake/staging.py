@@ -81,10 +81,13 @@ EVENT_SCHEMAS = {
                "items ARRAY<STRUCT<product_id: INT, quantity: INT, unit_price_cents: INT>>"),
     "stock": ("event_id STRING, event_type STRING, event_time TIMESTAMP, source STRING, version INT, change STRING, "
               "order_id INT, product_id INT, warehouse_id INT, quantity INT, reserved INT, available INT, reorder_level INT"),
+    "deliveries": ("event_id STRING, event_type STRING, event_time TIMESTAMP, source STRING, version INT, "
+                   "order_id INT, customer_id INT, old_status STRING, new_status STRING, updated_by STRING"),
     "clicks": ("event_id STRING, event_type STRING, event_time TIMESTAMP, source STRING, version INT, "
                "session_id STRING, customer_id INT, product_id INT, action STRING, cart_value_cents INT"),
 }
-EVENT_TYPES = {"orders": ["order_completed"], "stock": ["stock_changed"], "clicks": ["click"]}
+EVENT_TYPES = {"orders": ["order_completed"], "stock": ["stock_changed"],
+               "deliveries": ["delivery_updated"], "clicks": ["click"]}
 
 
 def latest_photo(df: DataFrame) -> DataFrame:
@@ -137,6 +140,8 @@ def stage_events(spark: SparkSession, topic: str, run_id: str) -> QualityResult:
              ("type_connu", F.col("event_type").isin(EVENT_TYPES[topic])),
              ("heure_lisible", F.col("event_time").isNotNull()),
              ("heure_pas_dans_le_futur", F.col("event_time") <= F.current_timestamp() + F.expr("INTERVAL 5 MINUTES"))]
+    if topic == "deliveries":
+        rules.append(("statut_livraison_connu", F.col("new_status").isin("PREPARING", "DELIVERED")))
     res = check(df, rules, f"events_{topic}")
     res.valid = res.valid.withColumn("event_date", F.to_date("event_time"))
     return finish(res, f"events_{topic}", run_id)

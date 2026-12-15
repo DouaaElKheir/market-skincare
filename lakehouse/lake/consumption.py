@@ -46,6 +46,16 @@ def fill_history(fill: DataFrame) -> DataFrame:
                        F.lit(hour).cast("timestamp").alias("hour"))
 
 
+def delivery_lead_times(deliveries: DataFrame) -> DataFrame:
+    """Par jour de livraison : combien de commandes livrées, et les délais moyens (en heures) de préparation et de livraison."""
+    return (deliveries.filter(F.col("delivered_at").isNotNull())
+            .groupBy(F.to_date("delivered_at").alias("delivered_date"))
+            .agg(F.count("*").alias("orders_delivered"),
+                 F.round(F.avg("hours_to_prepare"), 2).alias("avg_hours_to_prepare"),
+                 F.round(F.avg("hours_to_deliver"), 2).alias("avg_hours_to_deliver"))
+            .orderBy("delivered_date"))
+
+
 def run(spark: SparkSession) -> dict:
     fact, products, fill = cur(spark, "fact_order_lines"), cur(spark, "dim_product"), cur(spark, "warehouse_fill")
     c = {"sales_by_day_category": storage.overwrite(sales_by_day_category(fact), config.path("consumption", "sales_by_day_category")),
@@ -55,5 +65,8 @@ def run(spark: SparkSession) -> dict:
     # MERGE : relancer dans la même heure met à jour la ligne de l'heure au lieu d'en ajouter une
     c["warehouse_fill_history"] = storage.merge(fill_history(fill), config.path("consumption", "warehouse_fill_history"),
                                                 ["warehouse_id", "hour"])
+    if storage.exists(spark, config.path("curated", "fact_deliveries")):
+        c["delivery_lead_times"] = storage.overwrite(delivery_lead_times(cur(spark, "fact_deliveries")),
+                                                     config.path("consumption", "delivery_lead_times"))
     alerts = [r.asDict() for r in fill.filter("is_alert").collect()]
     return {"counts": c, "fill": [r.asDict() for r in fill.collect()], "alerts": alerts}

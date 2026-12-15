@@ -25,6 +25,17 @@ class LLMUnavailable(Exception):
         self.reason = reason
 
 
+def _why(r) -> str:
+    """Le message d'erreur du fournisseur, sur une ligne (il ne contient jamais notre clé)."""
+    try:
+        d = r.json()
+        d = d[0] if isinstance(d, list) and d else d
+        msg = (d.get("error") or {}).get("message") or ""
+    except Exception:
+        msg = r.text
+    return " ".join(str(msg).split())[:140]
+
+
 class OpenAICompatLLM:
     def __init__(self, base_url=None, model=None, api_key=None):
         self.base_url = (base_url or config.LLM_BASE_URL).rstrip("/")
@@ -79,7 +90,7 @@ class OpenAICompatLLM:
                 return out
             except LLMUnavailable as e:
                 last = e
-                log.warning("modèle %s indisponible (%s) -> suivant", model, e.reason)
+                log.warning("modèle %s indisponible : %s -> suivant", model, e)
                 if e.reason in ("no_key", "auth"):
                     break
         M.LLM_ERRORS.labels(last.reason).inc()
@@ -104,13 +115,13 @@ class OpenAICompatLLM:
                     time.sleep(1.0)
                 continue
             if r.status_code >= 500:
-                raise LLMUnavailable(f"le modèle a répondu {r.status_code} (surcharge)", "http")
+                raise LLMUnavailable(f"le modèle a répondu {r.status_code} : {_why(r)}", "http")
             if r.status_code in (401, 403):
                 log.error("clé refusée : %s", r.status_code)
                 raise LLMUnavailable(f"clé refusée ({r.status_code})", "auth")
             if r.status_code >= 400:
-                log.error("le modèle refuse la requête : %s %s", r.status_code, r.text[:200])   # jamais la clé
-                raise LLMUnavailable(f"le modèle refuse la requête ({r.status_code})", "http")
+                log.error("le modèle refuse la requête : %s %s", r.status_code, _why(r))
+                raise LLMUnavailable(f"le modèle refuse la requête ({r.status_code}) : {_why(r)}", "http")
             return self._parse(r.json())
         raise last
 

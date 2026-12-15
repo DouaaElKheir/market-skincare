@@ -394,6 +394,7 @@ services:
       LAKE_PSEUDO_KEY: ${LAKE_PSEUDO_KEY}
       PUSHGATEWAY_URL: pushgateway:9091
       LAKE_PIPELINE_INTERVAL: "600"
+      FORECAST_TOP_N: "30"                    # produits menacés envoyés à l'interface (carte Prévision de rupture)
       SPARK_DRIVER_MEMORY: 1g
     volumes:
       - ./data/kaggle:/data/kaggle:ro

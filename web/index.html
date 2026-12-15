@@ -451,11 +451,11 @@ function viewLogistics() {
     <div class="scroll"><table class="tbl"><thead><tr><th>Référence</th><th>Client</th><th>Montant</th><th>Statut</th><th></th></tr></thead><tbody>${ship || '<tr><td colspan="5" class="sub">Aucune commande à traiter.</td></tr>'}</tbody></table></div>
     <p class="sub">Chaque étape (payée → en préparation → livrée) est publiée dans Kafka (événement <span class="mono">delivery_updated</span>). ${canShip ? '' : 'Votre rôle ne peut pas modifier le statut des commandes.'}</p></div>`;
   const RISK = { CRITIQUE: ['Critique', 'bad'], ELEVE: ['Élevé', 'warn'], MOYEN: ['Moyen', 'info'] };
-  const fcRows = [...(S.data.forecast || [])].sort((a, b) => a.value - b.value).map(x => {
+  const fcRows = [...(S.data.forecast || [])].sort((a, b) => a.value - b.value || b.metric.daily_rate - a.metric.daily_rate).slice(0, 20).map(x => {
     const m = x.metric, [label, tone] = RISK[m.risk] || [m.risk, 'grey'];
     return `<tr><td><b>${esc(S.names[m.product_id] || 'Produit #' + m.product_id)}</b> <span class="mono" style="color:var(--mut)">#${m.product_id}</span></td>
       <td class="mono">${m.available}</td><td class="mono">${Number(m.daily_rate).toLocaleString('fr-FR')} / j</td>
-      <td class="mono"><b>${x.value.toLocaleString('fr-FR')} j</b></td><td><span class="pill p-${tone}">${label}</span></td></tr>`;
+      <td class="mono"><b>${m.available === '0' ? 'En rupture' : x.value.toLocaleString('fr-FR') + ' j'}</b></td><td><span class="pill p-${tone}">${label}</span></td></tr>`;
   }).join('');
   const fcN = Object.fromEntries((S.data.forecastCounts || []).map(x => [x.metric.risk, x.value]));
   const fcCard = `<div class="card"><h2>Prévision de rupture de stock — produits les plus menacés</h2>${errBox('forecast')}

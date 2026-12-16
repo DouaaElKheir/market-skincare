@@ -131,7 +131,7 @@ simulator/      générateur d'événements (clics, paniers abandonnés, événe
 streaming/      job Spark Structured Streaming (KPI, alertes, exactly-once)
 lakehouse/      Data Lake : ingestion, staging, curated, consumption, catalogue, time travel
 monitoring/     Prometheus (cibles, alertes) et Grafana (tableau de bord fourni)
-docs/adr/       les décisions d'architecture (ADR-001 à ADR-007)
+docs/adr/       les décisions d'architecture (ADR-001 à ADR-009) et les optimisations mesurées (OPTIMISATIONS.md, mesures/)
 scripts/        démos, démarrage partiel, initialisation de la base du CI
 .github/        pipeline CI (GitHub Actions)
 ```
@@ -148,6 +148,7 @@ scripts/        démos, démarrage partiel, initialisation de la base du CI
 | [ADR-006](docs/adr/ADR-006-temps-reel.md) | Kafka et Spark Structured Streaming |
 | [ADR-007](docs/adr/ADR-007-observabilite.md) | Métriques, traces, journaux et alertes |
 | [ADR-008](docs/adr/ADR-008-copilote-ia.md) | Bonus : Copilote IA (Gemini, outils en lecture seule, mode de secours) |
+| [ADR-009](docs/adr/ADR-009-haute-disponibilite.md) | Haute disponibilité : résilience mesurée en local, cible de production par composant |
 | [OPTIMISATIONS](docs/OPTIMISATIONS.md) | Optimisations justifiées, mesurées avant / après (PostgreSQL, MongoDB, Data Lake, Copilote) |
 
 ## Tests et CI

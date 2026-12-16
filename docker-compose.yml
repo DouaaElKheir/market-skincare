@@ -16,6 +16,7 @@ x-lake-env: &lake-env
 services:
   # ---------------------------------------------------------- Bases de données
   postgres:
+    restart: unless-stopped    # redémarre seul après un plantage (ex. hôte « postgres » introuvable après une veille)
     image: postgres:16
     container_name: market-postgres
     env_file: .env
@@ -30,6 +31,7 @@ services:
       retries: 10
 
   mongo:
+    restart: unless-stopped
     image: mongo:7
     container_name: market-mongo
     env_file: .env
@@ -40,6 +42,7 @@ services:
 
   # ---------------------------------------------------------- Outils d'administration
   pgadmin:
+    restart: unless-stopped
     image: dpage/pgadmin4
     container_name: market-pgadmin
     env_file: .env
@@ -51,6 +54,7 @@ services:
       - postgres
 
   mongo-express:
+    restart: unless-stopped
     image: mongo-express
     container_name: market-mongo-express
     environment:
@@ -62,6 +66,7 @@ services:
       - mongo
 
   backup:
+    restart: unless-stopped
     image: postgres:16
     container_name: market-backup
     environment:
@@ -87,6 +92,7 @@ services:
 
   # ---------------------------------------------------------- Microservices
   auth-service:
+    restart: unless-stopped
     build: ./services/auth
     container_name: market-auth
     environment:
@@ -101,6 +107,7 @@ services:
         condition: service_healthy
 
   catalog-service:
+    restart: unless-stopped
     build: ./services/catalog
     container_name: market-catalog
     environment:
@@ -116,6 +123,7 @@ services:
       - mongo
 
   inventory-service:
+    restart: unless-stopped
     build: ./services/inventory
     container_name: market-inventory
     environment:
@@ -130,6 +138,7 @@ services:
         condition: service_healthy
 
   payments-service:
+    restart: unless-stopped
     build: ./services/payments
     container_name: market-payments
     environment:
@@ -144,6 +153,7 @@ services:
         condition: service_healthy
 
   orders-service:
+    restart: unless-stopped
     build: ./services/orders
     container_name: market-orders
     environment:
@@ -164,6 +174,7 @@ services:
 
   # ---------------------------------------------------------- Porte d'entrée unique
   gateway:
+    restart: unless-stopped
     image: traefik:v3.3
     container_name: market-gateway
     command: ["--configFile=/etc/traefik/traefik.yml"]
@@ -182,6 +193,7 @@ services:
 
   # ---------------------------------------------------------- Observabilité
   prometheus:
+    restart: unless-stopped
     image: prom/prometheus:v2.53.0
     container_name: market-prometheus
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
@@ -192,6 +204,7 @@ services:
       - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
 
   grafana:
+    restart: unless-stopped
     image: grafana/grafana:11.3.0
     container_name: market-grafana
     environment:
@@ -206,6 +219,7 @@ services:
       - prometheus
 
   jaeger:
+    restart: unless-stopped
     image: jaegertracing/all-in-one:1.62.0
     container_name: market-jaeger
     environment:
@@ -215,6 +229,7 @@ services:
 
   # ---------------------------------------------------------- Temps réel (volet 4)
   kafka:
+    restart: unless-stopped
     image: apache/kafka:3.9.0
     container_name: market-kafka
     environment:
@@ -256,6 +271,7 @@ services:
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe
 
   kafka-ui:
+    restart: unless-stopped
     image: provectuslabs/kafka-ui:latest
     container_name: market-kafka-ui
     environment:
@@ -267,6 +283,7 @@ services:
       - kafka
 
   simulator:
+    restart: unless-stopped
     build: ./simulator
     container_name: market-simulator
     environment:
@@ -278,6 +295,7 @@ services:
         condition: service_completed_successfully
 
   streaming:
+    restart: unless-stopped
     build: ./streaming
     container_name: market-streaming
     environment:
@@ -298,6 +316,7 @@ services:
         condition: service_healthy
 
   analytics-service:
+    restart: unless-stopped
     build: ./services/analytics
     container_name: market-analytics
     environment:
@@ -311,6 +330,7 @@ services:
         condition: service_healthy
 
   copilot-service:        # le Copilote IA du back-office : interroge les autres services avec le jeton de l'utilisateur
+    restart: unless-stopped
     build: ./services/copilot
     container_name: market-copilot
     environment:
@@ -332,6 +352,7 @@ services:
       - analytics-service
 
   web:                    # l'interface (5 onglets + Accès & rôles), servie par la gateway : http://localhost:8080
+    restart: unless-stopped
     image: nginx:1.27-alpine
     container_name: market-web
     volumes:
@@ -351,6 +372,7 @@ services:
 
   # ---------------------------------------------------------- Volet 2 : Data Lake (MinIO + Delta Lake + Spark)
   minio:
+    restart: unless-stopped
     # MinIO ne publie plus d'image Docker officielle depuis octobre 2025 : on utilise la version
     # reconstruite et maintenue par Chainguard (gratuite, mise à jour, mêmes commandes).
     image: cgr.dev/chainguard/minio:latest
@@ -378,6 +400,7 @@ services:
       - minio
 
   lake-stream:            # en continu : tous les événements Kafka -> zone raw du lac
+    restart: unless-stopped
     build: ./lakehouse
     image: market-lakehouse
     container_name: market-lake-stream
@@ -396,12 +419,14 @@ services:
         condition: service_completed_successfully
 
   pushgateway:            # boîte aux lettres pour Prometheus : le pipeline du lac y dépose ses chiffres à chaque passage
+    restart: unless-stopped
     image: prom/pushgateway:v1.11.1
     container_name: market-pushgateway
     ports:
       - "9091:9091"
 
   lake-pipeline:          # le pipeline complet du lac toutes les 10 min : raw -> staging -> curated -> consumption -> catalogue
+    restart: unless-stopped
     build: ./lakehouse
     image: market-lakehouse
     container_name: market-lake-pipeline

@@ -46,6 +46,7 @@ POSTGRES_TABLES = [
 ]
 
 STREAM_TRIGGER = os.getenv("LAKE_STREAM_TRIGGER", "30 seconds")   # le lac n'a pas besoin de 5 s : moins de petits fichiers
+COMPACT_EVERY_S = int(os.getenv("LAKE_COMPACT_EVERY_S", "3600"))     # le flux compacte sa table (OPTIMIZE) toutes les heures
 
 # --- Jars Spark (mêmes versions que PySpark 4.0.1 ; téléchargés une fois, à la construction de l'image)
 DELTA_PACKAGE = "io.delta:delta-spark_2.13:4.0.1"            # Delta Lake 4.0.x = Spark 4.0.x
@@ -67,3 +68,4 @@ RISK_CRITICAL_DAYS = 3        # rupture dans 3 jours ou moins : CRITIQUE
 RISK_HIGH_DAYS = 7            # dans 7 jours ou moins : ELEVE
 RISK_MEDIUM_DAYS = 14         # dans 14 jours ou moins : MOYEN
 PIPELINE_INTERVAL = int(os.getenv("LAKE_PIPELINE_INTERVAL", "600"))      # le pipeline tourne toutes les 10 min
+PIPELINE_TIMEOUT = int(os.getenv("LAKE_PIPELINE_TIMEOUT", "2700"))     # garde-fou : un tour bloqué plus de 45 min est arrêté

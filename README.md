@@ -146,6 +146,7 @@ scripts/        démos, démarrage partiel, initialisation de la base du CI
 | [ADR-006](docs/adr/ADR-006-temps-reel.md) | Kafka et Spark Structured Streaming |
 | [ADR-007](docs/adr/ADR-007-observabilite.md) | Métriques, traces, journaux et alertes |
 | [ADR-008](docs/adr/ADR-008-copilote-ia.md) | Bonus : Copilote IA (Gemini, outils en lecture seule, mode de secours) |
+| [OPTIMISATIONS](docs/OPTIMISATIONS.md) | Optimisations justifiées, mesurées avant / après (PostgreSQL, MongoDB, Data Lake, Copilote) |
 
 ## Tests et CI
 

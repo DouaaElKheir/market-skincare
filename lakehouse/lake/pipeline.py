@@ -6,6 +6,8 @@ Usage :
 
 En mode --loop, chaque exécution est un programme séparé : la mémoire de Spark est rendue au Mac entre deux tours.
 """
+import os
+import signal
 import subprocess
 import sys
 import time
@@ -92,9 +94,24 @@ def run_once(spark=None) -> dict:
     return m
 
 
+def run_guarded(timeout_s: int, cmd=None) -> int:
+    """Un tour = un programme séparé (la mémoire de Spark est rendue entre deux tours).
+    Garde-fou : après une mise en veille du PC, Spark peut rester bloqué sans jamais s'arrêter
+    (« Issue communicating with driver in heartbeater »). Au-delà de timeout_s, on tue le tour entier
+    (Python + la JVM de Spark, lancés dans leur propre groupe de processus) et on passe au suivant."""
+    p = subprocess.Popen(cmd or [sys.executable, "-m", "lake.pipeline"], start_new_session=True)
+    try:
+        return p.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+        print(f"!!! tour bloqué depuis {timeout_s} s : arrêté par le garde-fou", flush=True)
+        return -1
+
+
 def loop() -> None:
     while True:
-        code = subprocess.call([sys.executable, "-m", "lake.pipeline"])     # un programme séparé par tour
+        code = run_guarded(config.PIPELINE_TIMEOUT)
         print(f"--- tour terminé (code {code}), prochain dans {config.PIPELINE_INTERVAL} s", flush=True)
         time.sleep(config.PIPELINE_INTERVAL)
 

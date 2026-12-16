@@ -33,7 +33,7 @@ def test_chaque_outil_a_une_donnee_figee_et_chaque_cas_est_valide():
         assert c["role"] in ("admin", "analyst", "logistics") and c["question"]
         for t in c.get("expect_tools", []) + c.get("expect_any", []) + c.get("forbid_tools", []):
             assert t in tools.BY_NAME, (c["id"], t)
-    assert len({c["id"] for c in CASES}) == len(CASES) == 20
+    assert len({c["id"] for c in CASES}) == len(CASES) == 21
 
 
 def test_les_donnees_figees_sont_coherentes():

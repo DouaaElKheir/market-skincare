@@ -253,7 +253,9 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
       interval: 10s
+      timeout: 30s
       retries: 12
+      start_period: 180s    # après un arrêt brutal, Kafka relit ses journaux : sur un PC chargé, ça peut prendre 2-3 min
 
   kafka-init:                 # crée les 4 topics au démarrage, puis s'arrête
     image: apache/kafka:3.9.0

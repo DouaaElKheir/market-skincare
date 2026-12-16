@@ -116,6 +116,8 @@ curl -s http://localhost:8080/api/v1/warehouses -H "Authorization: Bearer $TOKEN
 | `bash scripts/demo_lake_B.sh` | Lac partie B : qualité + quarantaine, pseudonymisation, indicateurs, catalogue des données |
 | Onglet **Observabilité → Mode chaos** (admin) | Panne simulée du service Stock (lenteur ou 503, 2 min) : disjoncteur ouvert, alertes, diagnostic par le Copilote |
 | Onglet **Copilote** | Assistant IA en lecture seule ; « que dois-je réapprovisionner ? » → propositions à **Confirmer** d'un clic |
+| `powershell -ExecutionPolicy Bypass -File scripts\mesurer_optimisations.ps1` | Optimisations avant / après : index PostgreSQL et MongoDB, compaction Delta → `docs/mesures/` |
+| `powershell -ExecutionPolicy Bypass -File scripts\test_charge.ps1` | Test de charge k6 : 1 vs 2 instances du service Commandes, panne d'une instance en pleine charge |
 | `docker exec market-copilot python -m evaluation.run` | Évaluation du Copilote (20 questions, vrai modèle, données figées) → `docker cp market-copilot:/app/evaluation/RESULTATS.md services/copilot/evaluation/` |
 
 ## Organisation du dépôt

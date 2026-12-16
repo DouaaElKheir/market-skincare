@@ -9,7 +9,7 @@ powershell -ExecutionPolicy Bypass -File scripts\mesurer_optimisations.ps1
 
 Les sorties brutes sont enregistrées dans `docs/mesures/` (postgres.txt, mongodb.txt, datalake.txt).
 
-**Synthèse** : index PostgreSQL × 4 à × 103 ; index MongoDB : 2 420 documents lus → 1 à 551 ; compaction du lac : 2 072 fichiers → 3 et lecture × 16 ; Copilote : 90 % → 100 % de réponses correctes.
+**Synthèse** : pool de connexions : débit × 2,5 ; 2 instances : débit × 1,75 et 0,4 % d'erreurs pendant une panne ; index PostgreSQL × 4 à × 103 ; index MongoDB : 2 420 documents lus → 1 à 551 ; compaction du lac : 2 072 fichiers → 3 et lecture × 16 ; Copilote : 90 % → 100 % de réponses correctes.
 
 **Méthode commune.** Les mesures ne suppriment rien : l'« avant » est obtenu en interdisant l'optimisation au moteur
 (PostgreSQL : `enable_indexscan = off`, `enable_partition_pruning = off` ; MongoDB : `hint({$natural: 1})`, c'est-à-dire
@@ -104,7 +104,46 @@ Mesure : `docker exec market-copilot python -m evaluation.run` (20 questions, vr
 « aucune anomalie » (hallucination) alors que le service Stock était en panne. **Correction** : le modèle reçoit la liste
 des outils interdits à ce rôle et la consigne de ne jamais conclure sans vérification. Rapports : `services/copilot/evaluation/RESULTATS-v1.md` et `RESULTATS.md`.
 
-## 5. Fiabilité d'exploitation
+## 5. Scalabilité horizontale et pool de connexions (service Commandes)
+
+Mesure : `powershell -ExecutionPolicy Bypass -File scripts\test_charge.ps1` (k6, 30 utilisateurs virtuels qui lisent
+`GET /orders` sans pause pendant 40 s, à travers Traefik). Sorties : `docs/mesures/charge.txt` et `charge-v1-sans-pool.txt`.
+
+**Architecture.** Le service Commandes est **sans état** (tout est dans PostgreSQL ; la clé d'idempotence empêche
+les doublons) : on peut donc en lancer plusieurs. Deux instances (`market-orders`, `market-orders-2`) sont derrière
+Traefik, qui répartit à tour de rôle, retire une instance qui ne répond plus à `/health` (contrôle toutes les 3 s)
+et renvoie une requête sur l'autre instance si la connexion échoue (middleware `retry`, erreurs réseau uniquement).
+
+**Premier test : deux problèmes révélés par la charge.**
+1. Chaque requête ouvrait une **nouvelle connexion PostgreSQL** (nouveau processus + authentification SCRAM) : ~16 req/s, p50 1,6 s.
+2. Le contrôle de santé coupait à 2 s : sous charge, une instance **lente mais saine** était retirée, et toute la charge
+   partait sur l'autre (70 % d'erreurs avec 1 instance). Correction : délai porté à 5 s, au-dessus de la latence en charge.
+
+**Optimisation : un pool de connexions** (`psycopg_pool`, 2 à 10 connexions par instance, ouvertes une fois et réutilisées).
+
+| Scénario (2 instances) | Débit | Latence p50 | Latence p95 | Erreurs |
+|---|---|---|---|---|
+| Sans pool (1er test) | 15,9 req/s | 1 628 ms | 3 324 ms | 0 % |
+| **Avec pool** | **39,7 req/s** | **590 ms** | **1 923 ms** | 0 % |
+| Gain | **× 2,5** | **− 64 %** | − 42 % | — |
+
+**Scalabilité horizontale (avec pool).**
+
+| Scénario | Débit | p50 | p95 | Erreurs | Requêtes |
+|---|---|---|---|---|---|
+| 1 instance | 22,7 req/s | 911 ms | 2 738 ms | 0 % | 982 |
+| **2 instances** | **39,7 req/s** | **590 ms** | 1 923 ms | 0 % | 1 694 |
+| 2 instances, **l'une arrêtée après 15 s** | 29,5 req/s | 861 ms | 1 901 ms | **0,41 %** (5 requêtes) | 1 231 |
+
+- **Débit × 1,75** en doublant les instances : proche du linéaire. Il ne fait pas × 2 parce que tout (base, gateway,
+  générateur de charge, 27 conteneurs) partage le même PC : c'est désormais le processeur de la machine qui limite.
+- **Panne en pleine charge** : seules 5 requêtes sur 1 231 échouent (celles en cours au moment de l'arrêt), puis Traefik
+  retire l'instance et tout repasse par l'autre. L'utilisateur ne voit pas la panne.
+- **Limites, à dire à l'oral** : test local sur un seul PC ; PostgreSQL et Kafka restent une seule instance (en production :
+  réplicas en lecture et 3 brokers, ADR-001 et ADR-006). Le passage à plusieurs machines se ferait avec Kubernetes
+  (même principe : instances sans état derrière un répartiteur, contrôles de santé, mise à l'échelle automatique).
+
+## 6. Fiabilité d'exploitation
 
 | Problème constaté | Correction | Effet |
 |---|---|---|

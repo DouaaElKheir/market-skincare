@@ -1,0 +1,6 @@
+=== Test de charge : service Commandes (GET /orders, 30 utilisateurs virtuels sans pause, 40 s) ===
+scénario | requêtes/s | p50 (ms) | p95 (ms) | erreurs (%) | requêtes
+1 instance | 22,7 | 911,4 | 2737,8 | 0 | 982
+2 instances | 39,7 | 589,8 | 1922,8 | 0 | 1694
+2 instances, panne d'une instance a 15 s | 29,5 | 860,7 | 1901 | 0,41 | 1231
+gain de débit 1 -> 2 instances : x1,75

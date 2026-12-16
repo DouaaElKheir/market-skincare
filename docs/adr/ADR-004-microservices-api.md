@@ -19,6 +19,7 @@ Market doit vendre en continu même si une partie du système tombe : catalogue,
 - Gateway Traefik : `/api/v1/...` → bon service ; vérification JWT par ForwardAuth ; **20 requêtes/s (pointe 40)** par client → 429 au-delà.
 - Résilience du service Commandes : **timeout 2 s**, **3 essais** avec attente croissante (tenacity), **circuit breaker** (pybreaker : ouvert après 3 échecs, réessai après 10–15 s), **bulkhead** (10 appels simultanés maximum), échec rapide si un circuit est ouvert.
 - **Idempotence** : clé d'idempotence par commande, réservation unique par (commande, produit), paiement unique par commande.
+- **Scalabilité horizontale** : le service Commandes est sans état ; 2 instances derrière Traefik (répartition à tour de rôle, contrôle de santé `/health`, nouvel essai sur l'autre instance si la connexion échoue) et un **pool de connexions** PostgreSQL. Mesuré avec k6 : débit × 1,75 avec 2 instances, 0,41 % d'erreurs quand une instance est arrêtée en pleine charge (voir [OPTIMISATIONS.md](../OPTIMISATIONS.md)).
 
 ## Conséquences
 - ✅ Une panne de paiement ne bloque ni le catalogue ni la navigation ; le disjoncteur évite d'empiler les attentes.

@@ -1,0 +1,12 @@
+﻿Table : s3a://market-lake/raw/kafka/events
+AVANT : {'fichiers': 2072, 'taille_mo': 14.39, 'taille_moyenne_ko': 6.9, 'premiere_s': 114.15, 'mediane_s': 69.81, 'lignes': 109080}
+OPTIMIZE : 2072 fichiers regroupés en 3 (115.3 s)
+APRÈS : {'fichiers': 3, 'taille_mo': 8.71, 'taille_moyenne_ko': 2903.5, 'premiere_s': 4.7, 'mediane_s': 4.36, 'lignes': 109080}
+
+=== Data Lake : compaction Delta de raw/kafka/events (médiane de 4 lectures après une première lecture) ===
+indicateur | avant | après | gain ×
+nombre de fichiers | 2072 | 3 | 690.7
+taille moyenne d'un fichier (Ko) | 6.9 | 2903.5 | —
+première lecture des clics (s) | 114.15 | 4.7 | 24.3
+lecture des clics, médiane (s) | 69.81 | 4.36 | 16.0
+lignes lues | 109080 | 109080 | identiques

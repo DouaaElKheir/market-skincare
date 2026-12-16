@@ -1,0 +1,7 @@
+﻿
+=== Optimisations MongoDB : avant / après (médiane de 7 explain, 2420 produits) ===
+# | optimisation | avant (ms) | après (ms) | documents lus avant → après | résultats | plan
+1 | Index unique uniq_product_id (fiche produit) | 4 | 0 | 2420 → 1 | 1 / 1 | COLLSCAN → IXSCAN
+2 | Index idx_category (produits de « Moisturizers ») | 12 | 2 | 2420 → 551 | 551 / 551 | COLLSCAN → IXSCAN
+3 | Index texte txt_name_description (recherche « vitamin c ») | 20 | 10 | 2420 → 272 | 241 / 241 | SUBPLAN + COLLSCAN → TEXT_MATCH + OR + IXSCAN
+(un temps de 0 ms veut dire « moins d'une milliseconde » : MongoDB arrondit ; le nombre de documents lus est l'indicateur fiable)

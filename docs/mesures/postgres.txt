@@ -1,0 +1,10 @@
+﻿
+=== Optimisations PostgreSQL : avant / après (médiane de 7 exécutions) ===
+ # |                                    optimisation                                    | avant (ms) | après (ms) | gain × | blocs lus avant | blocs lus après |                                  plan                                   
+---+------------------------------------------------------------------------------------+------------+------------+--------+-----------------+-----------------+-------------------------------------------------------------------------
+ 1 | Index idx_items_product (ventes d'un produit)                                      |      3.390 |      0.033 |  102.7 |              74 |               2 | Seq Scan → Bitmap Heap Scan + Bitmap Index Scan
+ 2 | Index idx_orders_customer (historique d'un client)                                 |      2.395 |      0.199 |   12.0 |             106 |              19 | Seq Scan → Bitmap Heap Scan + Bitmap Index Scan + Index Scan + Seq Scan
+ 3 | Index composite idx_orders_status (status, created_at DESC) : commandes à préparer |      4.888 |      0.132 |   37.0 |             106 |              26 | Seq Scan → Index Scan
+ 4 | Index partiel idx_stock_low (produits sous le seuil)                               |      0.446 |      0.109 |    4.1 |              16 |               6 | Seq Scan → Index Only Scan
+ 5 | Partitionnement mensuel de orders (élagage : CA de novembre)                       |      7.226 |      7.512 |    1.0 |             106 |              96 | 4 → 1 partitions
+

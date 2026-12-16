@@ -25,7 +25,7 @@ Write-Host "      Le flux et le pipeline du lac sont mis en pause : un seul prog
 docker compose build lakehouse | Out-Null
 docker compose stop lake-stream lake-pipeline | Out-Null
 Start-Sleep -Seconds 95                                        # le dernier micro-lot doit être vieux de plus de 90 s
-$lake = docker compose run --rm lakehouse python -m lake.compaction | Where-Object { $_ -notmatch "WARN|SLF4J|Ivy|:: |artifact|resolving|confs|found |downloading|\|" }
+$lake = docker compose run --rm lakehouse python -m lake.compaction | Where-Object { $_ -notmatch "WARN|SLF4J|Ivy|:: |artifact|resolving|confs|found |downloading|^\s*\||^\s*-{5,}" }
 Save "datalake" $lake
 Write-Host "      Redémarrage du flux et du pipeline (avec la compaction automatique et le garde-fou)..."
 docker compose up -d lake-stream lake-pipeline | Out-Null

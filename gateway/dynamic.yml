@@ -39,7 +39,15 @@ http:
     orders:
       rule: "PathPrefix(`/api/v1/orders`)"
       entryPoints: [web]
-      middlewares: [rate-limit, jwt-check, strip-api]
+      middlewares: [rate-limit, jwt-check, retry, strip-api]
+      service: orders
+
+    # Tests de charge (scripts/test_charge.ps1) : entrée interne, sans limite de débit ni ForwardAuth.
+    # Le jeton reste vérifié par le service Commandes lui-même (require_role) : 401/403 identiques.
+    orders-bench:
+      rule: "PathPrefix(`/api/v1/orders`)"
+      entryPoints: [bench]
+      middlewares: [retry, strip-api]
       service: orders
 
     analytics:
@@ -93,6 +101,13 @@ http:
       stripPrefix:
         prefixes: ["/prom"]
 
+    # 4. Nouvel essai sur une AUTRE instance si la connexion échoue (instance arrêtée) : l'utilisateur ne voit rien.
+    #    Traefik ne réessaie que les erreurs réseau, jamais une réponse déjà reçue (pas de double commande).
+    retry:
+      retry:
+        attempts: 3
+        initialInterval: 50ms
+
   services:
     web:
       loadBalancer:
@@ -113,8 +128,14 @@ http:
       loadBalancer:
         servers: [ { url: "http://payments-service:8000" } ]
     orders:
-      loadBalancer:
-        servers: [ { url: "http://orders-service:8000" } ]
+      loadBalancer:            # 2 instances, à tour de rôle (round robin)
+        servers:
+          - url: "http://orders-service:8000"
+          - url: "http://orders-service-2:8000"
+        healthCheck:           # une instance qui ne répond plus à /health est retirée en ~3 s, puis réintégrée
+          path: /health
+          interval: 3s
+          timeout: 2s
     analytics:
       loadBalancer:
         servers: [ { url: "http://analytics-service:8000" } ]

@@ -172,6 +172,24 @@ services:
       - inventory-service
       - payments-service
 
+  orders-service-2:       # 2e instance IDENTIQUE : Traefik répartit la charge entre les deux (scalabilité horizontale)
+    restart: unless-stopped
+    build: ./services/orders
+    container_name: market-orders-2
+    environment:
+      DATABASE_URL: postgresql://orders_svc:${ORDERS_DB_PASSWORD}@postgres:5432/market
+      CATALOG_URL: http://catalog-service:8000
+      INVENTORY_URL: http://inventory-service:8000
+      PAYMENTS_URL: http://payments-service:8000
+      CB_RESET_TIMEOUT_S: "10"
+      JWT_SECRET: ${JWT_SECRET}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      - catalog-service
+      - inventory-service
+      - payments-service
+
   # ---------------------------------------------------------- Porte d'entrée unique
   gateway:
     restart: unless-stopped
@@ -190,6 +208,7 @@ services:
       - inventory-service
       - payments-service
       - orders-service
+      - orders-service-2
 
   # ---------------------------------------------------------- Observabilité
   prometheus:

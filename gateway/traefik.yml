@@ -4,6 +4,8 @@
 entryPoints:
   web:
     address: ":80"          # la porte d'entrée unique (exposée sur localhost:8080)
+  bench:
+    address: ":8081"        # entrée INTERNE des tests de charge (non publiée sur le PC) : sans limite de débit
 
 providers:
   file:

@@ -35,7 +35,7 @@ Run-K6 "echauffement" "10s" | Out-Null
 
 Write-Host "`n[1/3] 1 instance" -ForegroundColor Magenta
 docker stop market-orders-2 | Out-Null
-Start-Sleep -Seconds 8                                   # Traefik retire l'instance arrêtée (contrôle de santé toutes les 3 s)
+Start-Sleep -Seconds 10                                  # Traefik retire l'instance arrêtée (contrôle de santé toutes les 3 s)
 $r1 = Run-K6 "1 instance" "40s"
 
 Write-Host "`n[2/3] 2 instances" -ForegroundColor Magenta

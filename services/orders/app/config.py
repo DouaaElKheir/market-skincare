@@ -2,6 +2,9 @@
 import os
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://orders_svc:changeme@localhost:5432/market")
+DB_POOL_MIN = int(os.getenv("DB_POOL_MIN", "2"))                # pool : connexions ouvertes en permanence
+DB_POOL_MAX = int(os.getenv("DB_POOL_MAX", "10"))               # ... et au plus 10 par instance (2 instances = 20 < 100 de PostgreSQL)
+DB_POOL_TIMEOUT_S = float(os.getenv("DB_POOL_TIMEOUT_S", "5"))  # attente max d'une connexion libre
 
 # Adresses des autres services (dans Docker : le nom du service, ex. http://inventory-service:8000)
 CATALOG_URL = os.getenv("CATALOG_URL", "http://localhost:8001")

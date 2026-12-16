@@ -132,10 +132,11 @@ http:
         servers:
           - url: "http://orders-service:8000"
           - url: "http://orders-service-2:8000"
-        healthCheck:           # une instance qui ne répond plus à /health est retirée en ~3 s, puis réintégrée
+        healthCheck:           # une instance qui ne répond plus à /health est retirée, puis réintégrée
           path: /health
           interval: 3s
-          timeout: 2s
+          timeout: 5s          # plus long que la latence en charge : sinon une instance LENTE mais saine est
+                               # retirée à tort, et toute la charge part sur l'autre (constaté au 1er test : 70 % d'erreurs)
     analytics:
       loadBalancer:
         servers: [ { url: "http://analytics-service:8000" } ]
